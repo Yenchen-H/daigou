@@ -168,3 +168,11 @@ header{padding-top:calc(30px + env(safe-area-inset-top))}
 .toggle{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:14px;font-weight:600}
 .toggle input{width:22px;height:22px;accent-color:var(--hb-accent);margin:0}
 .toggle small{display:block;font-weight:400;color:var(--muted);font-size:12.5px}
+
+/* ---------- 後台：推薦店家 ---------- */
+.fstore{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:10px 12px;margin-bottom:8px}
+.fstore>div{flex:1;min-width:0}
+.fstore b{display:block;font-size:14.5px}
+.fstore small{display:block;font-size:12.5px;color:var(--muted);line-height:1.5}
+.fmap{display:flex;align-items:center;gap:6px;margin:12px 0;font-size:14px;font-weight:600;color:var(--hb-text);overflow-wrap:anywhere}
+.finder .hint{margin:0 0 12px}
