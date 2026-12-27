@@ -3,7 +3,7 @@
 // 後台：讀寫 GitHub 上的 data/items.json 與 data/img/，存檔後妹妹的 app 下次開啟或回到畫面時就會抓到
 var CFG_KEY = 'daigou-admin';
 var cfg = read(CFG_KEY) || guessRepo();
-var data = null, sha = null, busy = 0, previews = {};
+var data = null, sha = null, busy = 0, previews = {}, pending = [], stale = false;
 var $app = document.getElementById('app');
 
 function read(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
@@ -42,27 +42,39 @@ function api(path, opts) {
 function b64(str) { return btoa(unescape(encodeURIComponent(str))); }
 function unb64(s) { return decodeURIComponent(escape(atob(s.replace(/\s/g, '')))); }
 
-function load() {
+function fetchData() {
   return api('data/items.json').then(function (f) {
-    if (f) { sha = f.sha; data = JSON.parse(unb64(f.content)); }
-    else { sha = null; data = {title: '日本代購清單', rate: 0.21, updatedAt: '', items: []}; }
+    return f ? {sha: f.sha, data: JSON.parse(unb64(f.content))} : {sha: null, data: {title: '日本代購清單', rate: 0.21, updatedAt: '', items: []}};
   });
 }
-// 每次修改都會成為一次「發布」：寫回 items.json
+function load() { return fetchData().then(function (r) { sha = r.sha; data = r.data; }); }
+// 每次修改都會成為一次「發布」：寫回 items.json。
+// change 是「怎麼改」的函式：家人剛好同時存檔時，會抓最新的清單、把還沒存的修改重做一次再存，不會蓋掉對方的內容
 var queue = Promise.resolve();
-function publish(msg) {
-  data.updatedAt = new Date().toISOString();
-  var body = JSON.stringify(data, null, 2) + '\n';
+function publish(msg, change) {
+  change(data);
+  pending.push(change);
   setBusy(1);
-  queue = queue.then(function () {
-    return api('data/items.json', {method: 'PUT', body: {message: msg, content: b64(body), sha: sha || undefined, branch: cfg.branch}});
-  }).then(function (r) {
-    sha = r.content.sha; setBusy(-1); toast('已發布，妹妹打開 app 就會看到');
+  function put() {
+    data.updatedAt = new Date().toISOString();
+    return api('data/items.json', {method: 'PUT', body: {message: msg, content: b64(JSON.stringify(data, null, 2) + '\n'), sha: sha || undefined, branch: cfg.branch}});
+  }
+  function reload() { return load().then(function () { pending.forEach(function (c) { c(data); }); refreshView(); }); }
+  function attempt(left) {
+    return put().catch(function (e) {
+      if (e.status !== 409 || !left) throw e;
+      return reload().then(function () { return attempt(left - 1); });
+    });
+  }
+  function done() { pending.splice(pending.indexOf(change), 1); setBusy(-1); }
+  var job = queue.then(function () { return attempt(3); }).then(function (r) {
+    sha = r.content.sha; done(); toast('已發布，妹妹打開 app 就會看到'); return true;
   }, function (e) {
-    setBusy(-1); fail(e);
-    return load().then(render);
+    done(); fail(e);
+    return reload().catch(function () {}).then(function () { return false; });
   });
-  return queue;
+  queue = job;
+  return job;
 }
 function uploadImage(dataUrl, id) {
   var path = 'data/img/' + id + '-' + Date.now().toString(36) + '.jpg';
@@ -77,7 +89,7 @@ function removeFile(path) {
   }).catch(function () {});
 }
 function fail(e) {
-  var msg = e.status === 401 ? '金鑰無效或已過期，請重新設定' : e.status === 403 ? '金鑰沒有寫入權限，請確認有勾 Contents: Read and write' : e.status === 409 || e.status === 422 ? '別處同時有修改，已重新載入，請再試一次' : '儲存失敗：' + e.message;
+  var msg = e.status === 401 ? '編輯權限已失效，請重新登入' : e.status === 403 ? '金鑰沒有寫入權限，請確認有勾 Contents: Read and write' : e.status === 409 || e.status === 422 ? '別處同時有修改，已重新載入，請再試一次' : '儲存失敗：' + e.message;
   toast(msg);
 }
 function setBusy(d) {
@@ -85,10 +97,60 @@ function setBusy(d) {
   var s = document.getElementById('saving'); if (s) s.classList.toggle('show', busy > 0);
 }
 
+// ---- 編輯連結 ----
+// 金鑰用家人密碼加密後放在網址 # 後面：這段不會傳到任何伺服器，也不會存進公開的專案
+var LINK_TAG = '#edit=';
+function toUrl64(bytes) { return btoa(String.fromCharCode.apply(null, bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+function fromUrl64(s) { return Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), function (c) { return c.charCodeAt(0); }); }
+function linkKey(pass, salt) {
+  return crypto.subtle.importKey('raw', new TextEncoder().encode(pass.trim().normalize('NFKC')), 'PBKDF2', false, ['deriveKey']).then(function (k) {
+    return crypto.subtle.deriveKey({name: 'PBKDF2', hash: 'SHA-256', salt: salt, iterations: 600000}, k, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
+  });
+}
+function makeLink(pass) {
+  var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  return linkKey(pass, salt).then(function (k) {
+    return crypto.subtle.encrypt({name: 'AES-GCM', iv: iv}, k, new TextEncoder().encode(JSON.stringify({owner: cfg.owner, repo: cfg.repo, token: cfg.token})));
+  }).then(function (ct) {
+    var all = new Uint8Array(28 + ct.byteLength);
+    all.set(salt); all.set(iv, 16); all.set(new Uint8Array(ct), 28);
+    // openExternalBrowser 讓 LINE 用手機瀏覽器開啟；結尾補 x，避免聊天軟體把最後的符號切掉
+    return appUrl() + 'admin.html?openExternalBrowser=1' + LINK_TAG + toUrl64(all) + 'x';
+  });
+}
+function hasLink() { return location.hash.indexOf(LINK_TAG) === 0; }
+function openLink(pass) {
+  var all;
+  try { all = fromUrl64(location.hash.slice(LINK_TAG.length, -1)); } catch (e) { all = []; }
+  if (all.length < 45) return Promise.reject(new Error('連結不完整，請重新點一次家人傳來的連結'));
+  return linkKey(pass, all.slice(0, 16)).then(function (k) {
+    return crypto.subtle.decrypt({name: 'AES-GCM', iv: all.slice(16, 28)}, k, all.slice(28));
+  }).then(function (b) { return JSON.parse(new TextDecoder().decode(b)); }, function () { throw new Error('密碼不對，請再試一次'); });
+}
+
 // ---- 畫面 ----
+function inviteView(err) {
+  $app.innerHTML = '<header class="wrap"><div class="top"><div><p class="eyebrow">ADMIN</p><h1>代購清單後台</h1></div></div></header><div class="wrap"><div class="login">' +
+    '<h3>輸入家人密碼</h3><p class="hint" style="margin:0 0 12px">這支手機只需要輸入一次。</p>' + (err ? '<p class="err">' + esc(err) + '</p>' : '') +
+    '<form id="invite"><div class="field"><label>家人密碼</label><input name="pass" type="password" autocomplete="current-password" autocapitalize="off" required></div>' +
+    '<button class="primary" type="submit">開始編輯</button></form></div></div><div class="toast" id="toast"></div>';
+}
+function shareFormHtml(err) {
+  return '<h2>讓家人一起編輯<button data-act="close" aria-label="關閉">✕</button></h2><p class="hint">設定一組密碼，會產生一條編輯連結。家人點開連結、輸入密碼就能編輯。你自己換手機也用同一條連結。</p>' +
+    (err ? '<p class="err">' + esc(err) + '</p>' : '') +
+    '<form id="share"><div class="field"><label>家人密碼（至少 8 個字，要有英文或中文）</label><input name="pass" type="text" autocomplete="off" autocapitalize="off" required minlength="8"></div>' +
+    '<button class="primary" type="submit">產生編輯連結</button></form>';
+}
+function shareDoneHtml(url) {
+  return '<h2>編輯連結好了<button data-act="close" aria-label="關閉">✕</button></h2>' +
+    '<div class="field"><label>編輯連結</label><input id="editlink" readonly value="' + esc(url) + '"></div>' +
+    '<button class="primary" type="button" data-act="sendlink">分享連結</button>' +
+    '<p class="hint" style="margin-top:12px">密碼請當面或打電話說，不要和連結傳在同一個聊天室。有連結又知道密碼的人，都可以修改清單。</p>';
+}
 function loginView(err) {
   $app.innerHTML = '<header class="wrap"><div class="top"><div><p class="eyebrow">ADMIN</p><h1>代購清單後台</h1></div></div></header><div class="wrap"><div class="login">' +
-    '<h3>第一次使用，請設定 GitHub 金鑰</h3><p class="hint" style="margin:0">只需要做一次，金鑰只存在這支手機上。</p>' +
+    '<h3>家人要編輯？</h3><p class="hint" style="margin:0 0 18px">請點開家人傳給你的「編輯連結」，輸入密碼就可以了，不用填下面的資料。</p>' +
+    '<h3>管理者：設定 GitHub 金鑰</h3><p class="hint" style="margin:0">只有第一次，或金鑰過期時才需要。</p>' +
     '<ol><li>打開 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">建立 GitHub 金鑰</a></li>' +
     '<li>Token name 隨便填，Expiration 選 90 天以上</li><li>Repository access 選「Only select repositories」，選 <b>' + esc(cfg.repo || 'daigou') + '</b></li>' +
     '<li>Permissions → Repository permissions → <b>Contents</b> 改成「Read and write」</li><li>按 Generate token，複製貼到下面</li></ol>' +
@@ -100,6 +162,7 @@ function loginView(err) {
 }
 
 function render() {
+  stale = false;
   var items = data.items, st = stores(), totJ = 0, totT = 0;
   items.forEach(function (i) { var q = Number(i.qty || 1); totJ += Number(i.jpy || 0) * q; totT += twdOf(i) * q; });
   var h = '<header class="wrap"><div class="top"><div><p class="eyebrow">ADMIN・後台管理</p><h1>' + esc(data.title) + '</h1></div><button class="iconbtn" data-act="settings" aria-label="設定">' + icon('gear') + '</button></div>';
@@ -153,11 +216,15 @@ function settingsHtml() {
     '<label class="toggle"><input type="checkbox" name="autoRate"' + (auto ? ' checked' : '') + '><div>每天自動更新匯率<small>目前 ' + esc(Rate.label(data)) + '</small></div></label>' +
     '<div class="field"><label>固定匯率（關閉自動時，或還沒連網時使用）</label><input name="rate" type="number" step="0.0001" inputmode="decimal" value="' + esc(data.rate) + '"></div>' +
     '<p class="hint">台幣價格留空的商品，會用匯率自動換算。</p><button class="primary" type="submit">儲存並發布</button></form>' +
-    '<div class="menu" style="margin-top:14px"><button data-act="logout"><span>' + icon('logout') + '</span><div>登出後台<small>從這支手機移除 GitHub 金鑰</small></div></button></div>';
+    '<div class="menu" style="margin-top:14px"><button data-act="family"><span>' + icon('link') + '</span><div>讓家人一起編輯<small>產生編輯連結，換手機也能用</small></div></button><button data-act="logout"><span>' + icon('logout') + '</span><div>登出後台<small>從這支手機移除編輯權限</small></div></button></div>';
 }
 
 function openSheet(html) { document.getElementById('sheetIn').innerHTML = html; document.getElementById('mask').classList.add('show'); document.getElementById('sheet').classList.add('show'); }
-function closeSheet() { ['mask', 'sheet', 'lb'].forEach(function (id) { var el = document.getElementById(id); if (el) el.classList.remove('show'); }); }
+function closeSheet() { ['mask', 'sheet', 'lb'].forEach(function (id) { var el = document.getElementById(id); if (el) el.classList.remove('show'); }); if (stale) render(); }
+// 有視窗開著時先不重畫，免得正在填的內容不見；關掉視窗再更新
+function refreshView() {
+  if (document.querySelector('#sheet.show, #lb.show')) stale = true; else render();
+}
 var tt;
 function toast(msg) {
   var t = document.getElementById('toast'); if (!t) return;
@@ -189,11 +256,17 @@ $app.addEventListener('click', function (e) {
     case 'settings': openSheet(settingsHtml()); break;
     case 'zoom': document.getElementById('lbimg').src = imgSrc(it); document.getElementById('lb').classList.add('show'); break;
     case 'up':
-      var i = data.items.indexOf(it);
-      if (i > 0) { data.items.splice(i, 1); data.items.splice(i - 1, 0, it); render(); publish('調整順序'); }
+      publish('調整順序', function (d) {
+        var i = d.items.findIndex(function (x) { return x.id === it.id; });
+        if (i > 0) d.items.splice(i - 1, 0, d.items.splice(i, 1)[0]);
+      });
+      render();
       break;
     case 'del':
-      if (b.dataset.sure) { data.items.splice(data.items.indexOf(it), 1); render(); publish('刪除：' + it.name).then(function () { removeFile(it.img); }); }
+      if (b.dataset.sure) {
+        publish('刪除：' + it.name, function (d) { d.items = d.items.filter(function (x) { return x.id !== it.id; }); }).then(function (ok) { if (ok) removeFile(it.img); });
+        render();
+      }
       else { b.dataset.sure = '1'; b.textContent = '再按一次刪除'; }
       break;
     case 'rmimg':
@@ -205,6 +278,13 @@ $app.addEventListener('click', function (e) {
       if (navigator.share) navigator.share({title: data.title, url: u}).catch(function () {});
       else if (navigator.clipboard) navigator.clipboard.writeText(u).then(function () { toast('已複製 app 網址，傳給妹妹吧'); });
       else prompt('app 網址', u);
+      break;
+    case 'family': openSheet(shareFormHtml()); break;
+    case 'sendlink':
+      var link = document.getElementById('editlink');
+      if (navigator.share) navigator.share({title: '代購清單編輯連結', url: link.value}).catch(function () {});
+      else if (navigator.clipboard) navigator.clipboard.writeText(link.value).then(function () { toast('已複製編輯連結'); });
+      else link.select();
       break;
     case 'logout': cfg.token = ''; write(CFG_KEY, cfg); location.reload(); break;
   }
@@ -231,9 +311,23 @@ $app.addEventListener('submit', function (e) {
     cfg = {owner: fd.get('owner').trim(), repo: fd.get('repo').trim(), branch: 'main', token: fd.get('token').trim()};
     start(); return;
   }
+  if (f.id === 'invite') {
+    var go = f.querySelector('[type=submit]'); go.disabled = true; go.textContent = '確認中⋯⋯';
+    openLink(fd.get('pass')).then(function (c) {
+      cfg = {owner: c.owner, repo: c.repo, branch: 'main', token: c.token}; start();
+    }).catch(function (err) { inviteView(err.message); });
+    return;
+  }
+  if (f.id === 'share') {
+    var pass = fd.get('pass').trim();
+    if (pass.length < 8 || /^[\d\s-]+$/.test(pass)) { openSheet(shareFormHtml('密碼太容易猜，請至少 8 個字，而且不要全部是數字')); return; }
+    var mk = f.querySelector('[type=submit]'); mk.disabled = true; mk.textContent = '產生中⋯⋯';
+    makeLink(pass).then(function (url) { openSheet(shareDoneHtml(url)); }, function () { openSheet(shareFormHtml('產生失敗，請再試一次')); });
+    return;
+  }
   if (f.id === 'sf') {
-    data.title = fd.get('title').trim() || '日本代購清單'; data.rate = Number(fd.get('rate')) || data.rate; data.autoRate = !!fd.get('autoRate');
-    closeSheet(); render(); publish('更新設定'); return;
+    publish('更新設定', function (d) { d.title = fd.get('title').trim() || '日本代購清單'; d.rate = Number(fd.get('rate')) || d.rate; d.autoRate = !!fd.get('autoRate'); });
+    closeSheet(); render(); return;
   }
   if (f.id === 'f') {
     var btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = '儲存中⋯⋯';
@@ -243,24 +337,39 @@ $app.addEventListener('submit', function (e) {
     (newimg ? uploadImage(newimg, id) : Promise.resolve(fields.img)).then(function (img) {
       fields.img = img;
       var sinfo = {map: fd.get('smap').trim(), hours: fd.get('shours').trim(), address: fd.get('saddr').trim()};
-      if (fields.store) {
-        data.stores = data.stores || {};
-        if (sinfo.map || sinfo.hours || sinfo.address) data.stores[fields.store] = sinfo; else delete data.stores[fields.store];
-      }
-      if (f.dataset.id) Object.assign(find(id), fields);
-      else { fields.id = id; data.items.push(fields); }
+      fields.id = id;
+      var saved = publish((f.dataset.id ? '修改：' : '新增：') + fields.name, function (d) {
+        if (fields.store) {
+          d.stores = d.stores || {};
+          if (sinfo.map || sinfo.hours || sinfo.address) d.stores[fields.store] = sinfo; else delete d.stores[fields.store];
+        }
+        var cur = d.items.find(function (x) { return x.id === id; });
+        if (cur) Object.assign(cur, fields); else d.items.push(Object.assign({}, fields));
+      });
       closeSheet(); render();
-      return publish((f.dataset.id ? '修改：' : '新增：') + fields.name).then(function () { if (oldImg && oldImg !== img) removeFile(oldImg); });
+      return saved.then(function (ok) { if (ok && oldImg && oldImg !== img) removeFile(oldImg); });
     }).catch(function (err) { fail(err); btn.disabled = false; btn.textContent = '再試一次'; });
   }
 });
 
 function start() {
-  if (!cfg.token || !cfg.owner || !cfg.repo) { loginView(); return; }
+  if (!cfg.token || !cfg.owner || !cfg.repo) { if (hasLink()) inviteView(); else loginView(); return; }
   $app.innerHTML = '<div class="wrap"><div class="empty">載入中⋯⋯</div></div>';
-  load().then(function () { write(CFG_KEY, cfg); render(); Rate.refresh(data).then(function (c) { if (c) render(); }); }).catch(function (e) {
-    loginView(e.status === 401 ? '金鑰無效，請重新貼上' : e.status === 404 || e.status === 403 ? '找不到專案或金鑰沒有權限，請確認帳號、專案名稱和金鑰權限' : '連線失敗：' + e.message);
+  load().then(function () { write(CFG_KEY, cfg); render(); Rate.refresh(data).then(function (c) { if (c) refreshView(); }); }).catch(function (e) {
+    var denied = e.status === 401 || e.status === 403 || e.status === 404;
+    if (hasLink()) inviteView(denied ? '這條編輯連結已失效，請跟分享的人要新的連結' : '連線失敗，請確認網路後再試一次');
+    else loginView(e.status === 401 ? '編輯權限已失效。管理者請貼上新的金鑰，家人請跟管理者要新的編輯連結' : denied ? '找不到專案或金鑰沒有權限，請確認帳號、專案名稱和金鑰權限' : '連線失敗：' + e.message);
   });
 }
+// 頁面已經開著時點了編輯連結，網址只有 # 後面會變，不會重新載入
+window.addEventListener('hashchange', function () { if (!data && hasLink()) start(); });
+// 回到畫面時抓最新清單，看到其他家人剛改的內容
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden || !data || busy) return;
+  fetchData().then(function (r) {
+    if (busy || pending.length || r.sha === sha) return;
+    sha = r.sha; data = r.data; refreshView();
+  }).catch(function () {});
+});
 start();
 })();
