@@ -199,10 +199,26 @@ function formHtml(it) {
     '<div class="field"><label>台幣價格 NT$</label><input name="twd" type="number" inputmode="numeric" min="0" value="' + esc(it.twd) + '" placeholder="留空自動換算"></div></div>' +
     '<div class="row2"><div class="field"><label>購買數量</label><input name="qty" type="number" inputmode="numeric" min="1" value="' + esc(it.qty || 1) + '"></div>' +
     '<div class="field"><label>購買地點</label><input name="store" list="storelist" value="' + esc(it.store) + '" placeholder="例：唐吉訶德"><datalist id="storelist">' + stores().map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist></div></div>' +
+    '<div id="finder">' + finderHtml(it.name) + '</div>' +
     storeFields(it.store) +
     '<div class="field"><label>備註</label><textarea name="note" placeholder="例：要藍色款、找不到可以買替代品">' + esc(it.note) + '</textarea></div>' +
     '<button class="primary" type="submit">' + (isNew ? '加入並發布' : '儲存並發布') + '</button></form>';
 }
+// 依商品名稱推薦名古屋可能有賣的店（店家表在 admin-stores.js）
+function finderHtml(name) {
+  name = String(name || '').trim();
+  var list = StoreFinder.suggest(name, data.stores, stores());
+  var h = '<div class="fieldset finder"><p>' + icon('pin') + ' 名古屋哪裡可能有賣</p>';
+  if (!name) return h + '<p class="hint">先輸入商品名稱，這裡會列出可能有賣的店。</p></div>';
+  list.forEach(function (s) {
+    h += '<div class="fstore"><div><b>' + esc(s.name) + '</b><small>' + esc(s.why) + '</small>' + (s.address ? '<small>' + esc(s.address) + '</small>' : '') + (s.hours ? '<small>' + esc(s.hours) + '</small>' : '') + '</div>' +
+      '<button type="button" class="chip" data-act="pickstore" data-v="' + esc(s.name) + '">用這間</button></div>';
+  });
+  if (!list.length) h += '<p class="hint">店家表裡沒有對應的店，請用下面的 Google 地圖找。</p>';
+  h += '<a class="fmap" href="' + esc(StoreFinder.mapSearch(name + ' 名古屋')) + '" target="_blank" rel="noopener">' + icon('map') + '用 Google 地圖找「' + esc(name) + '」</a>';
+  return h + '<p class="hint">這是通常有賣的店，不是即時庫存。店家資料 ' + StoreFinder.checked + ' 查證，出發前請再確認。</p></div>';
+}
+function fillStore(f, s) { f.smap.value = s.map || ''; f.shours.value = s.hours || ''; f.saddr.value = s.address || ''; }
 function storeFields(name) {
   var s = storeInfo(name);
   return '<div class="fieldset" id="storebox"><p>' + icon('pin') + ' 地點資訊（選填，同一個地點的商品會共用）</p>' +
@@ -269,6 +285,10 @@ $app.addEventListener('click', function (e) {
       }
       else { b.dataset.sure = '1'; b.textContent = '再按一次刪除'; }
       break;
+    case 'pickstore':
+      var pf = b.form, pick = StoreFinder.suggest(pf.elements.name.value, data.stores, stores()).filter(function (s) { return s.name === b.dataset.v; })[0];
+      if (pick) { pf.store.value = pick.name; fillStore(pf, pick); toast('已填入「' + pick.name + '」'); }
+      break;
     case 'rmimg':
       document.querySelector('#f [name=img]').value = ''; document.querySelector('#f [name=newimg]').value = '';
       var pv = document.getElementById('prev'); pv.style.backgroundImage = 'none'; pv.textContent = '尚無圖片';
@@ -291,10 +311,11 @@ $app.addEventListener('click', function (e) {
 });
 // 換地點時，帶出這個地點已存的地址、營業時間
 $app.addEventListener('input', function (e) {
+  if (e.target.name === 'name' && e.target.form.id === 'f') { document.getElementById('finder').innerHTML = finderHtml(e.target.value); return; }
   if (e.target.name !== 'store') return;
   var s = storeInfo(e.target.value.trim()), f = e.target.form;
   if (!s.map && !s.hours && !s.address) return;
-  f.smap.value = s.map || ''; f.shours.value = s.hours || ''; f.saddr.value = s.address || '';
+  fillStore(f, s);
 });
 $app.addEventListener('change', function (e) {
   if (e.target.id === 'imgin' && e.target.files[0]) {
