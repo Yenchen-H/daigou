@@ -17,6 +17,12 @@ function guessRepo() {
 }
 function appUrl() { return location.href.replace(/admin\.html.*$/, ''); }
 function twdOf(it) { return (it.twd !== '' && it.twd != null) ? Number(it.twd) : Math.round(Number(it.jpy || 0) * Rate.current(data).rate); }
+// 日文名稱有自己的欄位；之前自動填寫時是放在備註的「日文品名：」那一行，這裡一起支援
+var JA_LINE = /^日文品名：(.*)(?:\n|$)/m;
+function jaOf(it) { var m = !it.ja && JA_LINE.exec(it.note || ''); return it.ja || (m ? m[1].trim() : ''); }
+function noteOf(it) { return String(it.note || '').replace(JA_LINE, '').trim(); }
+function coupons() { return data.coupons || []; }
+function findCoupon(id) { return coupons().filter(function (c) { return c.id === id; })[0]; }
 function storeInfo(name) { return (data.stores && data.stores[name]) || {}; }
 function imgSrc(it) {
   if (previews[it.img]) return previews[it.img];
@@ -204,6 +210,7 @@ function render() {
   var h = '<header class="wrap"><div class="top"><div><p class="eyebrow">ADMIN・後台管理</p><h1>' + esc(data.title) + '</h1></div><button class="iconbtn" data-act="settings" aria-label="設定">' + icon('gear') + '</button></div>';
   h += '<div class="summary"><div class="stats"><div><small>商品數</small><b>' + items.length + ' 項</b><em>' + stores().length + ' 個購買地點</em></div><div><small>總預算</small><b>¥' + num(totJ) + '</b><em>NT$' + num(totT) + '</em></div></div></div>';
   h += '<div class="adminbar"><a href="' + esc(appUrl()) + '" target="_blank" rel="noopener">' + icon('eye') + '前台畫面</a><button data-act="copylink">' + icon('link') + '分享 app 網址</button></div>';
+  h += '<div class="adminbar"><button data-act="coupons">' + icon('ticket') + '優惠券' + (coupons().length ? '（' + coupons().length + ' 張）' : '') + '</button></div>';
   h += '<p class="updated">匯率 ' + Rate.label(data) + '<br>每次儲存會自動發布給妹妹</p></header><div class="wrap"><div class="list" style="margin-top:16px">';
   if (!items.length) h += '<div class="empty">還沒有商品，按下方「新增商品」開始</div>';
   items.forEach(function (it, idx) {
@@ -212,8 +219,9 @@ function render() {
     h += '<div class="info">';
     if (it.store) { var si = storeInfo(it.store); h += '<div class="meta"><span class="store">' + icon('pin') + esc(it.store) + (si.map || si.address || si.hours ? '<span class="more">' + icon('map') + '</span>' : '') + '</span></div>'; }
     h += '<p class="name">' + esc(it.name) + '</p>';
+    if (jaOf(it)) h += '<p class="ja" lang="ja">' + esc(jaOf(it)) + '</p>';
     h += '<div class="price"><b>¥' + num(it.jpy || 0) + '</b><span>NT$' + num(twdOf(it)) + '</span><span class="qty">× ' + esc(it.qty || 1) + '</span></div>';
-    if (it.note) h += '<div class="note">' + esc(it.note) + '</div>';
+    if (noteOf(it)) h += '<div class="note">' + esc(noteOf(it)) + '</div>';
     h += '</div><div class="edit-row"><button data-act="edit">' + icon('edit') + '修改</button><button data-act="up"' + (idx ? '' : ' disabled') + '>' + icon('up') + '上移</button><button class="del" data-act="del">' + icon('trash') + '刪除</button></div></div>';
   });
   h += '</div></div><button class="fab" data-act="add">' + icon('plus', 2.6) + '新增商品</button>';
@@ -232,6 +240,7 @@ function formHtml(it) {
     '<div><label class="btn">' + icon('camera') + '拍照／選圖片<input type="file" accept="image/*" id="imgin" hidden></label> ' + (it.img ? '<button type="button" class="chip" data-act="rmimg">移除</button>' : '') + '<div class="hint" style="margin:6px 0 0">會自動壓縮</div></div></div>' +
     '<input type="hidden" name="newimg" value=""><input type="hidden" name="img" value="' + esc(it.img) + '"></div>' +
     (isNew && cfg.searchKey ? '' : '<div class="field"><label>商品名稱 *</label><input name="name" required value="' + esc(it.name) + '" placeholder="例：合利他命 EX Plus 270錠"></div>') +
+    '<div class="field"><label>日文名稱（給店員看）</label><input name="ja" lang="ja" autocomplete="off" value="' + esc(jaOf(it)) + '" placeholder="例：アリナミンEXプラス 270錠"></div>' +
     '<div class="row2"><div class="field"><label>日幣價格 ¥</label><input name="jpy" type="number" inputmode="numeric" min="0" value="' + esc(it.jpy) + '"></div>' +
     '<div class="field"><label>台幣價格 NT$</label><input name="twd" type="number" inputmode="numeric" min="0" value="' + esc(it.twd) + '" placeholder="留空自動換算"></div></div>' +
     '<div class="row2"><div class="field"><label>購買數量</label><input name="qty" type="number" inputmode="numeric" min="1" value="' + esc(it.qty || 1) + '"></div>' +
@@ -239,7 +248,7 @@ function formHtml(it) {
     '<button class="textbtn more" type="button" data-act="more">換一家店／看地址</button>' +
     '<div id="finder">' + finderHtml(it.name) + '</div>' +
     storeFields(it.store) +
-    '<div class="field"><label>備註</label><textarea name="note" placeholder="例：要藍色款、找不到可以買替代品">' + esc(it.note) + '</textarea></div>' +
+    '<div class="field"><label>備註</label><textarea name="note" placeholder="例：要藍色款、找不到可以買替代品">' + esc(noteOf(it)) + '</textarea></div>' +
     '<button class="primary" type="submit">' + (isNew ? '加入並發布' : '儲存並發布') + '</button></div></form>';
 }
 // ---- 輸入名稱自動填 ----
@@ -272,9 +281,10 @@ function pickItem(f, b) {
   // 圖片內容直接給的（data:）和自己選的照片一樣，存檔時上傳
   if (/^data:/.test(x.img)) shrink(x.img, function (d) { if (b.classList.contains('on')) f.elements.newimg.value = d; });
   var pv = document.getElementById('prev'); pv.style.backgroundImage = "url('" + x.img + "')"; pv.textContent = '';
-  // 日文品名寫進備註，妹妹可以拿給店員看；改選別的商品時換掉，不動其他備註
-  var rest = f.elements.note.value.split('\n').filter(function (l) { return !/^(日文品名|價格來源)：/.test(l); }).join('\n').trim();
-  f.elements.note.value = '日文品名：' + x.name + '\n價格來源：' + x.shop + (rest ? '\n' + rest : '');
+  f.elements.ja.value = x.name;
+  // 價格來源寫進備註；改選別的商品時換掉，不動其他備註
+  var rest = f.elements.note.value.split('\n').filter(function (l) { return !/^價格來源：/.test(l); }).join('\n').trim();
+  f.elements.note.value = '價格來源：' + x.shop + (rest ? '\n' + rest : '');
   var name = f.elements.name.value, s = StoreFinder.suggest(name, data.stores, stores())[0] || StoreFinder.suggest(x.name, data.stores, stores())[0];
   var st = f.elements.store;
   // 自己填過地點就不動；之前自動帶入的可以換成新商品的店
@@ -317,6 +327,26 @@ function storeFields(name) {
     '<div class="field"><label>營業時間</label><input name="shours" value="' + esc(s.hours) + '" placeholder="例：10:00–21:00，週三公休"></div>' +
     '<div class="field"><label>地址</label><input name="saddr" value="' + esc(s.address) + '" placeholder="例：名古屋市中區榮3-…"></div></div>';
 }
+// ---- 優惠券 ----
+function couponsHtml() {
+  return '<h2>優惠券<button data-act="close" aria-label="關閉">✕</button></h2><p class="hint">放在這裡的圖，前台可以點開放大給店員看，沒網路也能開。</p>' +
+    coupons().map(function (c) {
+      return '<div class="crow" data-coupon="' + esc(c.id) + '"><img src="' + esc(imgSrc(c)) + '" alt=""><div><b>' + esc(c.name || '優惠券') + '</b>' + (c.store ? '<small>' + icon('pin') + ' ' + esc(c.store) + '</small>' : '') + (c.note ? '<small>' + esc(c.note) + '</small>' : '') + '</div>' +
+        '<div class="edit-row"><button data-act="editcoupon">' + icon('edit') + '修改</button><button class="del" data-act="delcoupon">' + icon('trash') + '刪除</button></div></div>';
+    }).join('') + '<button class="primary" type="button" data-act="addcoupon">新增優惠券</button>';
+}
+function couponFormHtml(c) {
+  var isNew = !c;
+  c = c || {name: '', store: '', note: '', img: ''};
+  return '<h2>' + (isNew ? '新增優惠券' : '修改優惠券') + '<button data-act="close" aria-label="關閉">✕</button></h2><form id="cf" data-id="' + (isNew ? '' : esc(c.id)) + '">' +
+    '<div class="field"><label>優惠券圖片 *</label><div class="imgpick"><div class="prevbox" id="prev" style="background-image:url(\'' + esc(c.img ? imgSrc(c) : '') + '\')">' + (c.img ? '' : '尚無圖片') + '</div>' +
+    '<div><label class="btn">' + icon('camera') + '拍照／選圖片<input type="file" accept="image/*" id="imgin" hidden></label></div></div><input type="hidden" name="newimg" value=""></div>' +
+    '<p class="hint">網站是公開的，請不要放有姓名、會員編號或只能用一次的個人優惠券。</p>' +
+    '<div class="field"><label>名稱</label><input name="name" value="' + esc(c.name) + '" placeholder="例：免稅 10% + 95 折"></div>' +
+    '<div class="field"><label>哪家店可以用</label><input name="store" list="couponstores" value="' + esc(c.store) + '" placeholder="例：松本清"><datalist id="couponstores">' + stores().map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist></div>' +
+    '<div class="field"><label>使用條件、期限</label><textarea name="note" placeholder="例：滿 10,000 日圓可用，到 2027/3/31">' + esc(c.note) + '</textarea></div>' +
+    '<button class="primary" type="submit">儲存並發布</button></form>';
+}
 function settingsHtml() {
   var auto = Rate.auto(data);
   return '<h2>設定<button data-act="close" aria-label="關閉">✕</button></h2><form id="sf"><div class="field"><label>清單名稱</label><input name="title" value="' + esc(data.title) + '"></div>' +
@@ -338,19 +368,20 @@ function toast(msg) {
   t.textContent = msg; t.classList.add('show'); clearTimeout(tt);
   tt = setTimeout(function () { t.classList.remove('show'); }, 2600);
 }
-function shrink(src, cb) {
+// size、quality 可省略；優惠券要掃條碼，用大一點、清楚一點的圖
+function shrink(src, cb, size, quality) {
   var img = new Image();
   img.onload = function () {
-    var max = 800, s = Math.min(1, max / Math.max(img.width, img.height));
+    var max = size || 800, s = Math.min(1, max / Math.max(img.width, img.height));
     var c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
     var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
-    cb(c.toDataURL('image/jpeg', 0.78));
+    cb(c.toDataURL('image/jpeg', quality || 0.78));
   };
   img.src = src;
 }
-function compress(file, cb) {
+function compress(file, cb, size, quality) {
   var r = new FileReader();
-  r.onload = function () { shrink(r.result, cb); };
+  r.onload = function () { shrink(r.result, cb, size, quality); };
   r.readAsDataURL(file);
 }
 
@@ -359,6 +390,15 @@ $app.addEventListener('click', function (e) {
   var card = b.closest('.card'), it = card && find(card.dataset.id);
   switch (b.dataset.act) {
     case 'close': closeSheet(); break;
+    case 'coupons': openSheet(couponsHtml()); break;
+    case 'addcoupon': openSheet(couponFormHtml(null)); break;
+    case 'editcoupon': openSheet(couponFormHtml(findCoupon(b.closest('.crow').dataset.coupon))); break;
+    case 'delcoupon':
+      if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = '再按一次刪除'; break; }
+      var gone = findCoupon(b.closest('.crow').dataset.coupon);
+      publish('刪除優惠券：' + (gone.name || '未命名'), function (d) { d.coupons = (d.coupons || []).filter(function (x) { return x.id !== gone.id; }); }).then(function (ok) { if (ok) removeFile(gone.img); });
+      render(); openSheet(couponsHtml());
+      break;
     case 'add': openSheet(formHtml(null)); break;
     case 'edit': openSheet(formHtml(it)); break;
     case 'settings': openSheet(settingsHtml()); break;
@@ -409,17 +449,18 @@ $app.addEventListener('click', function (e) {
 // 換地點時，帶出這個地點已存的地址、營業時間
 $app.addEventListener('input', function (e) {
   if (e.target.name === 'name' && e.target.form.id === 'f') { document.getElementById('finder').innerHTML = finderHtml(e.target.value); return; }
-  if (e.target.name !== 'store') return;
+  if (e.target.name !== 'store' || e.target.form.id !== 'f') return;
   var s = storeInfo(e.target.value.trim()), f = e.target.form;
   if (!s.map && !s.hours && !s.address) return;
   fillStore(f, s);
 });
 $app.addEventListener('change', function (e) {
   if (e.target.id === 'imgin' && e.target.files[0]) {
+    var form = e.target.form, big = form.id === 'cf';
     compress(e.target.files[0], function (d) {
-      document.querySelector('#f [name=newimg]').value = d;
+      form.elements.newimg.value = d;
       var pv = document.getElementById('prev'); pv.style.backgroundImage = "url('" + d + "')"; pv.textContent = '';
-    });
+    }, big ? 2000 : 0, big ? 0.9 : 0);
   }
 });
 $app.addEventListener('submit', function (e) {
@@ -456,11 +497,28 @@ $app.addEventListener('submit', function (e) {
     publish('更新設定', function (d) { d.title = fd.get('title').trim() || '日本代購清單'; d.rate = Number(fd.get('rate')) || d.rate; d.autoRate = !!fd.get('autoRate'); });
     closeSheet(); render(); return;
   }
+  if (f.id === 'cf') {
+    var old = f.dataset.id ? findCoupon(f.dataset.id) : null, pic = fd.get('newimg');
+    if (!pic && !old) { toast('請先選優惠券圖片'); return; }
+    var cb = f.querySelector('[type=submit]'); cb.disabled = true; cb.textContent = '儲存中⋯⋯';
+    var c = {id: old ? old.id : uid(), name: fd.get('name').trim(), store: fd.get('store').trim(), note: fd.get('note').trim()}, before = old ? old.img : '';
+    (pic ? uploadImage(pic, c.id) : Promise.resolve(before)).then(function (img) {
+      c.img = img;
+      var ok = publish((old ? '修改優惠券：' : '新增優惠券：') + (c.name || '未命名'), function (d) {
+        d.coupons = d.coupons || [];
+        var cur = d.coupons.find(function (x) { return x.id === c.id; });
+        if (cur) Object.assign(cur, c); else d.coupons.push(Object.assign({}, c));
+      });
+      render(); openSheet(couponsHtml());
+      return ok.then(function (yes) { if (yes && before && before !== img) removeFile(before); });
+    }).catch(function (err) { fail(err); cb.disabled = false; cb.textContent = '再試一次'; });
+    return;
+  }
   if (f.id === 'f') {
     if (f.classList.contains('easy')) { lookup(f); return; }
     var btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = '儲存中⋯⋯';
     var id = f.dataset.id || uid(), oldImg = f.dataset.id ? find(id).img : '';
-    var fields = {name: fd.get('name').trim(), jpy: fd.get('jpy') === '' ? '' : Number(fd.get('jpy')), twd: fd.get('twd') === '' ? '' : Number(fd.get('twd')), qty: Number(fd.get('qty')) || 1, store: fd.get('store').trim(), note: fd.get('note').trim(), img: fd.get('img')};
+    var fields = {name: fd.get('name').trim(), ja: fd.get('ja').trim(), jpy: fd.get('jpy') === '' ? '' : Number(fd.get('jpy')), twd: fd.get('twd') === '' ? '' : Number(fd.get('twd')), qty: Number(fd.get('qty')) || 1, store: fd.get('store').trim(), note: fd.get('note').trim(), img: fd.get('img')};
     var newimg = fd.get('newimg');
     (newimg ? uploadImage(newimg, id) : Promise.resolve(fields.img)).then(function (img) {
       fields.img = img;

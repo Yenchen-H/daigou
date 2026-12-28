@@ -11,6 +11,13 @@ function write(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]; }); }
 function num(n) { return Math.round(n).toLocaleString('en-US'); }
 function twdOf(it) { return (it.twd !== '' && it.twd != null) ? Number(it.twd) : Math.round(Number(it.jpy || 0) * Rate.current(data).rate); }
+// 日文名稱有自己的欄位；之前自動填寫時是放在備註的「日文品名：」那一行，這裡一起支援
+var JA_LINE = /^日文品名：(.*)(?:\n|$)/m;
+function jaOf(it) { var m = !it.ja && JA_LINE.exec(it.note || ''); return it.ja || (m ? m[1].trim() : ''); }
+function noteOf(it) { return String(it.note || '').replace(JA_LINE, '').trim(); }
+function coupons() { return data.coupons || []; }
+// 「松本清」的優惠券，也適用「松本清 中日大樓店」
+function couponsFor(name) { return coupons().filter(function (c) { return c.store && name && (name.indexOf(c.store) >= 0 || c.store.indexOf(name) >= 0); }); }
 function storeInfo(name) { return (data.stores && data.stores[name]) || {}; }
 function mapLink(name) { var s = storeInfo(name); return s.map || (s.address ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(s.address) : ''); }
 function mark(id) { return marks[id] || {}; }
@@ -73,6 +80,7 @@ function render() {
   h += '<div class="summary"><div class="ring"><svg viewBox="0 0 84 84"><circle class="track" cx="42" cy="42" r="36"/><circle class="val" cx="42" cy="42" r="36" stroke-dasharray="' + C.toFixed(1) + '" stroke-dashoffset="' + off.toFixed(1) + '"/></svg><div><b>' + done.length + '</b><small>/ ' + items.length + ' 項</small></div></div>';
   h += '<div class="sumtext"><small>已經花了</small><span class="big">¥' + num(doneJ) + '</span><span class="sub">約 NT$' + num(doneT) + '<br>總預算 ¥' + num(totJ) + '・NT$' + num(totT) + '</span></div></div>';
   h += '<p class="updated">' + Rate.label(data) + (data.updatedAt ? '<br>清單更新於 ' + fmtTime(data.updatedAt) : '') + '</p>';
+  if (coupons().length) h += '<button class="couponbar" data-act="coupons">' + icon('ticket') + '<div>優惠券<small>結帳時點開給店員看</small></div><b>' + coupons().length + ' 張</b></button>';
   h += '</header><div class="wrap">';
   if (ui.offline) h += '<div class="offline">目前離線，顯示上次下載的清單，勾選照常記錄</div>';
   h += '<div class="filters"><div class="seg">';
@@ -96,8 +104,9 @@ function render() {
     if (s === 'oos') h += '<span class="badge oos">沒買到</span>';
     if (it.store) { var si = storeInfo(it.store), has = si.map || si.address || si.hours; h += '<button class="store" data-act="storeinfo" data-v="' + esc(it.store) + '">' + icon('pin') + esc(it.store) + (has ? '<span class="more">' + icon('map') + '</span>' : '') + '</button>'; }
     h += '</div><p class="name">' + esc(it.name) + '</p>';
+    if (jaOf(it)) h += '<p class="ja" lang="ja">' + esc(jaOf(it)) + '</p>';
     h += '<div class="price"><b>¥' + num(it.jpy || 0) + '</b><span>NT$' + num(twdOf(it)) + '</span><span class="qty">× ' + esc(it.qty || 1) + '</span></div>';
-    if (it.note) h += '<div class="note">' + esc(it.note) + '</div>';
+    if (noteOf(it)) h += '<div class="note">' + esc(noteOf(it)) + '</div>';
     if (m.report) h += '<div class="report">' + esc(m.report) + '</div>';
     h += '<div class="actions"><button class="pill' + (s === 'oos' ? ' on' : '') + '" data-act="oos">' + (s === 'oos' ? icon('undo') + '取消缺貨' : icon('slash') + '缺貨') + '</button>';
     h += '<button class="pill" data-act="report">' + icon('chat') + (m.report ? '改回報' : '回報') + '</button></div>';
@@ -116,6 +125,9 @@ function openSheet(html) {
   document.getElementById('mask').classList.add('show');
   document.getElementById('sheet').classList.add('show');
 }
+// 圖片是從面板裡點開的，關掉圖片時要留在原本的面板
+function closeTop() { var lb = document.getElementById('lb'); if (lb.classList.contains('show')) lb.classList.remove('show'); else closeSheet(); }
+function showImage(src) { document.getElementById('lbimg').src = src; document.getElementById('lb').classList.add('show'); }
 function closeSheet() { ['mask', 'sheet', 'lb'].forEach(function (id) { var el = document.getElementById(id); if (el) el.classList.remove('show'); }); }
 var tt;
 function toast(msg) {
@@ -144,6 +156,15 @@ function shareResult() {
     openSheet('<h2>購買結果<button data-act="close" aria-label="關閉">✕</button></h2><p class="hint">長按下方文字全選後複製</p><div class="field"><textarea style="min-height:260px" readonly>' + esc(text) + '</textarea></div>');
   }
 }
+function couponGrid(list) {
+  return '<div class="coupons">' + list.map(function (c) {
+    return '<button class="coupon" data-act="coupon" data-v="' + esc(c.id) + '"><img src="' + esc(imgUrl(c.img)) + '" alt=""><b>' + esc(c.name || '優惠券') + '</b>' +
+      (c.store ? '<em>' + icon('pin') + esc(c.store) + '</em>' : '') + (c.note ? '<small>' + esc(c.note) + '</small>' : '') + '</button>';
+  }).join('') + '</div>';
+}
+function couponsHtml() {
+  return '<h2>' + icon('ticket') + '優惠券<button data-act="close" aria-label="關閉">✕</button></h2><p class="hint">點一下放大，給店員看或掃條碼。沒網路也能開。</p>' + couponGrid(coupons());
+}
 function storeHtml(name) {
   var s = storeInfo(name), link = mapLink(name), list = data.items.filter(function (i) { return i.store === name; });
   var h = '<h2>' + icon('pin') + esc(name) + '<button data-act="close" aria-label="關閉">✕</button></h2><div class="storecard">';
@@ -152,6 +173,8 @@ function storeHtml(name) {
   if (!s.hours && !s.address) h += '<p class="hint" style="margin:0">姊姊還沒填這個地點的地址和營業時間。</p>';
   h += '</div>';
   if (link) h += '<a class="primary maplink" href="' + esc(link) + '" target="_blank" rel="noopener">' + icon('nav') + '在 Google 地圖開啟</a>';
+  var cs = couponsFor(name);
+  if (cs.length) h += '<p class="hint" style="margin:18px 0 8px">這裡可以用的優惠券</p>' + couponGrid(cs);
   h += '<p class="hint" style="margin:18px 0 8px">在這裡要買的東西（' + list.filter(function (i) { return status(i.id) === 'done'; }).length + ' / ' + list.length + '）</p><div class="menu">';
   list.forEach(function (i) { var st = status(i.id); h += '<div class="sitem' + (st ? ' ' + st : '') + '"><span>' + (st === 'done' ? icon('check', 3) : st === 'oos' ? icon('slash') : '') + '</span>' + esc(i.name) + '<em>× ' + esc(i.qty || 1) + '</em></div>'; });
   return h + '</div>';
@@ -188,8 +211,10 @@ $app.addEventListener('click', function (e) {
     case 'filter': ui.filter = b.dataset.v; render(); break;
     case 'store': ui.store = b.dataset.v; render(); break;
     case 'storeinfo': openSheet(storeHtml(b.dataset.v)); break;
-    case 'zoom': document.getElementById('lbimg').src = imgUrl(find(id).img); document.getElementById('lb').classList.add('show'); break;
-    case 'close': closeSheet(); break;
+    case 'zoom': showImage(imgUrl(find(id).img)); break;
+    case 'coupons': openSheet(couponsHtml()); break;
+    case 'coupon': showImage(imgUrl(coupons().filter(function (c) { return c.id === b.dataset.v; })[0].img)); break;
+    case 'close': closeTop(); break;
     case 'menu': openSheet(menuHtml()); break;
     case 'share': closeSheet(); shareResult(); break;
     case 'refresh': closeSheet(); sync(true); break;
@@ -230,11 +255,11 @@ function save(c, u) {
   if (/\/data\/img\//.test(u)) return c.add(u).catch(function () {});
   return fetch(u, {mode: 'no-cors'}).then(function (r) { return c.put(u, r); }).catch(function () {});
 }
-// 有網路時把所有商品圖片先存起來，離線才看得到
+// 有網路時把所有商品圖片和優惠券先存起來，離線才看得到
 function precacheImages() {
   if (!('caches' in window) || !data) return;
   caches.open('daigou-img').then(function (c) {
-    data.items.forEach(function (it) {
+    data.items.concat(coupons()).forEach(function (it) {
       if (!it.img) return;
       var u = imgUrl(it.img);
       c.match(u).then(function (hit) { if (!hit) save(c, u); });

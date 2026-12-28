@@ -19,3 +19,9 @@ form.quick #finder,form.quick #storebox,form:not(.quick) .textbtn.more{display:n
 .fitem em{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-style:normal;font-size:14px;font-weight:700;color:var(--btn-text);overflow-wrap:anywhere}
 .fitem span{font-size:14px;color:var(--hb-text);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .credit{margin:0 0 14px}
+/* ---------- 日文名稱、優惠券 ---------- */
+.ja{margin:3px 0 0;font-size:14px;line-height:1.4;color:var(--btn-text);word-break:break-word}
+.crow{display:grid;grid-template-columns:72px 1fr;gap:12px;background:var(--card);border-radius:12px;padding:12px;margin-bottom:10px}
+.crow>img{width:72px;height:72px;object-fit:contain;background:#fff;border-radius:8px}
+.crow b{display:block;overflow-wrap:anywhere}
+.crow small{display:block;font-size:12.5px;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
