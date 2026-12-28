@@ -61,16 +61,22 @@ function cleanName(s) {
   t = t || String(s || '').trim();
   return t.length > 60 ? t.slice(0, 60) + '…' : t;
 }
-// 同一家店的同一個價格只留一個
+// 多件組合（×3個、2個セット、まとめ買い…）回傳件數，單件回傳 0
+function pack(title) {
+  var t = String(title || '').normalize('NFKC');
+  var m = t.match(/[×x✕]\s*(\d+)\s*(?:個|箱|本|袋|点|セット|パック|$)/i) || t.match(/(\d+)\s*(?:個|箱|本|袋|点)\s*(?:セット|組|まとめ)/);
+  return m && Number(m[1]) > 1 && Number(m[1]) < 100 ? Number(m[1]) : 0;
+}
+// 同一家店的同一個價格只留一個；單件排前面，多件組合排後面，免得價格看錯
 function parse(j) {
   var seen = {};
   return (j.shopping || []).map(function (it) {
-    return {name: cleanName(it.title), jpy: yen(it.price), img: image(it.imageUrl), shop: String(it.source || '').trim() || '網路商店'};
+    return {name: cleanName(it.title), jpy: yen(it.price), pack: pack(it.title), img: image(it.imageUrl), shop: String(it.source || '').replace(/^(Yahoo!|楽天)[^-]* - /, '').trim() || '網路商店'};
   }).filter(function (it) {
     var k = it.shop + '|' + it.jpy;
     if (!it.name || !it.jpy || !it.img || seen[k]) return false;
     return (seen[k] = true);
-  });
+  }).sort(function (a, b) { return (a.pack ? 1 : 0) - (b.pack ? 1 : 0); });
 }
 function call(q, key) {
   return fetch(API, {method: 'POST', cache: 'no-store', headers: {'X-API-KEY': key, 'Content-Type': 'application/json'}, body: JSON.stringify({q: q, gl: 'jp', hl: 'ja'})}).then(function (r) {

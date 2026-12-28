@@ -185,23 +185,3 @@ header.wrap{padding-top:calc(26px + env(safe-area-inset-top))}
 .fstore small{display:block;font-size:12.5px;color:var(--muted);line-height:1.5}
 .fmap{display:flex;align-items:center;gap:6px;margin:12px 0;font-size:14px;font-weight:600;color:var(--hb-text);overflow-wrap:anywhere}
 .finder .hint{margin:0 0 12px}
-
-/* ---------- 輸入名稱自動填 ---------- */
-form.easy .rest{display:none}
-form:not(.easy) .manual{display:none}
-form.quick #finder,form.quick #storebox,form:not(.quick) .more{display:none}
-.more{margin:-8px 0 8px}
-.rest{scroll-margin-top:12px}
-.field.big label{font-size:18px;color:var(--hb-text)}
-.field.big input{font-size:20px;padding:16px}
-.lookup{display:flex;align-items:center;justify-content:center;gap:8px;font-size:18px;margin:0 0 14px}
-.textbtn{display:block;width:100%;border:0;background:none;color:var(--btn-text);font-size:15px;padding:12px;margin-top:4px}
-.foundmsg{font-size:17px;font-weight:700;margin:4px 0 12px}
-.foundgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:12px}
-.fitem{border:2px solid var(--line);background:var(--card);border-radius:12px;padding:10px;text-align:left;display:flex;flex-direction:column;gap:4px;min-width:0}
-.fitem.on{border-color:var(--hb-accent);background:var(--accent-soft)}
-.fitem img{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border-radius:8px}
-.fitem b{font-size:20px}
-.fitem em{font-style:normal;font-size:14px;font-weight:700;color:var(--btn-text);overflow-wrap:anywhere}
-.fitem span{font-size:13px;color:var(--muted);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.credit{margin:0 0 14px}

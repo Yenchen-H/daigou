@@ -223,7 +223,7 @@ function lookup(f) {
     if (no !== lookupNo) return;
     found = r.items;
     box.innerHTML = found.length ? '<p class="foundmsg">各家店的價格，點一下你要的</p><div class="foundgrid">' + found.map(function (x, i) {
-      return '<button type="button" class="fitem" data-act="pickitem" data-i="' + i + '"><img src="' + esc(x.img) + '" alt=""><b>¥' + num(x.jpy) + '</b><em>' + esc(x.shop) + '</em><span>' + esc(x.name) + '</span></button>';
+      return '<button type="button" class="fitem" data-act="pickitem" data-i="' + i + '"><img src="' + esc(x.img) + '" alt=""><b>¥' + num(x.jpy) + '</b>' + (x.pack ? '<i class="pack">' + x.pack + ' 件一起賣</i>' : '') + '<em>' + esc(x.shop) + '</em><span>' + esc(x.name) + '</span></button>';
     }).join('') + '</div><p class="hint credit">這是 Google 購物上的網路售價，店裡可能不同。</p>'
       : '<p class="foundmsg">找不到這個商品。可以只打品牌和品名，或照包裝上的日文、英文再試一次。</p>';
   }, function (e) { if (no === lookupNo) box.innerHTML = '<p class="foundmsg err">' + esc(ProductSearch.explain(e)) + '</p>'; })
