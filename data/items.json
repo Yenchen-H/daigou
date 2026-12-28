@@ -1,7 +1,7 @@
 {
   "title": "名古屋日本代購清單",
   "rate": 0.21,
-  "updatedAt": "2026-12-28T05:40:08.055Z",
+  "updatedAt": "2026-12-28T06:23:50.446Z",
   "items": [
     {
       "name": "lelabo Another13 50ml",
@@ -42,6 +42,16 @@
       "note": "颜色: RAINCLOUD with CASTLEROCK and WHITE\n尺寸:US8(26cm)\n\n臺灣 NT$4680",
       "img": "data/img/mwu40h3yeb6l-mwu43b20.jpg",
       "id": "mwu40h3yeb6l"
+    },
+    {
+      "name": "【CEZANNE塞尚】 濾鏡提亮粉餅",
+      "jpy": 693,
+      "twd": 295,
+      "qty": 1,
+      "store": "藥妝店",
+      "note": "01號遮淚溝/02號打亮",
+      "img": "data/img/my6w5v4uigz6-my6w5v4u.jpg",
+      "id": "my6w5v4uigz6"
     }
   ],
   "stores": {
