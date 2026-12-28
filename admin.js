@@ -110,7 +110,7 @@ function linkKey(pass, salt) {
 function makeLink(pass) {
   var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
   return linkKey(pass, salt).then(function (k) {
-    return crypto.subtle.encrypt({name: 'AES-GCM', iv: iv}, k, new TextEncoder().encode(JSON.stringify({owner: cfg.owner, repo: cfg.repo, token: cfg.token, searchKey: cfg.searchKey})));
+    return crypto.subtle.encrypt({name: 'AES-GCM', iv: iv}, k, new TextEncoder().encode(JSON.stringify({owner: cfg.owner, repo: cfg.repo, token: cfg.token})));
   }).then(function (ct) {
     var all = new Uint8Array(28 + ct.byteLength);
     all.set(salt); all.set(iv, 16); all.set(new Uint8Array(ct), 28);
@@ -128,12 +128,48 @@ function openLink(pass) {
   }).then(function (b) { return JSON.parse(new TextDecoder().decode(b)); }, function () { throw new Error('密碼不對，請再試一次'); });
 }
 
+// ---- 自動搜尋的鑰匙：全家共用 ----
+// 專案是公開的，所以先用 GitHub 金鑰（夠長、猜不到）加密再存；能編輯清單的人手上都有同一把金鑰，打開後台就會自動解開
+var SEARCH_FILE = 'data/search.json';
+function fileKey(salt) {
+  var enc = new TextEncoder();
+  return crypto.subtle.importKey('raw', enc.encode(cfg.token), 'HKDF', false, ['deriveKey']).then(function (k) {
+    return crypto.subtle.deriveKey({name: 'HKDF', hash: 'SHA-256', salt: salt, info: enc.encode('daigou-search')}, k, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']);
+  });
+}
+function readSearchFile() {
+  return api(SEARCH_FILE).then(function (f) {
+    if (!f) return {sha: null, key: ''};
+    // 金鑰換過之後，舊檔會解不開，當成沒有
+    return Promise.resolve().then(function () {
+      var all = fromUrl64(JSON.parse(unb64(f.content)).key);
+      return fileKey(all.slice(0, 16)).then(function (k) { return crypto.subtle.decrypt({name: 'AES-GCM', iv: all.slice(16, 28)}, k, all.slice(28)); });
+    }).then(function (b) { return {sha: f.sha, key: new TextDecoder().decode(b)}; }, function () { return {sha: f.sha, key: ''}; });
+  });
+}
+function writeSearchFile(sha) {
+  var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  return fileKey(salt).then(function (k) { return crypto.subtle.encrypt({name: 'AES-GCM', iv: iv}, k, new TextEncoder().encode(cfg.searchKey)); }).then(function (ct) {
+    var all = new Uint8Array(28 + ct.byteLength);
+    all.set(salt); all.set(iv, 16); all.set(new Uint8Array(ct), 28);
+    return api(SEARCH_FILE, {method: 'PUT', body: {message: '更新自動搜尋設定（已加密）', content: b64(JSON.stringify({key: toUrl64(all)}) + '\n'), sha: sha || undefined, branch: cfg.branch}});
+  });
+}
+function shareSearchKey() { return readSearchFile().then(function (f) { return f.key === cfg.searchKey ? null : writeSearchFile(f.sha); }); }
+// 打開後台時：檔案裡有就拿來用；檔案沒有、但這台有設定，就補存給家人
+function syncSearchKey() {
+  return readSearchFile().then(function (f) {
+    if (f.key) { if (f.key !== cfg.searchKey) { cfg.searchKey = f.key; write(CFG_KEY, cfg); } }
+    else if (cfg.searchKey) return writeSearchFile(f.sha);
+  }).catch(function () {});
+}
+
 // ---- 畫面 ----
-function inviteView(err, canSkip) {
+function inviteView(err) {
   $app.innerHTML = '<header class="wrap"><div class="top"><div><p class="eyebrow">ADMIN</p><h1>代購清單後台</h1></div></div></header><div class="wrap"><div class="login">' +
     '<h3>輸入家人密碼</h3><p class="hint" style="margin:0 0 12px">這支手機只需要輸入一次。</p>' + (err ? '<p class="err">' + esc(err) + '</p>' : '') +
     '<form id="invite"><div class="field"><label>家人密碼</label><input name="pass" type="password" autocomplete="current-password" autocapitalize="off" required></div>' +
-    '<button class="primary" type="submit">開始編輯</button></form>' + (canSkip ? '<button class="textbtn" type="button" data-act="skiplink">先不用，直接看清單</button>' : '') + '</div></div><div class="toast" id="toast"></div>';
+    '<button class="primary" type="submit">開始編輯</button></form></div></div><div class="toast" id="toast"></div>';
 }
 function shareFormHtml(err) {
   return '<h2>讓家人一起編輯<button data-act="close" aria-label="關閉">✕</button></h2><p class="hint">設定一組密碼，會產生一條編輯連結。家人點開連結、輸入密碼就能編輯。你自己換手機也用同一條連結。</p>' +
@@ -167,7 +203,7 @@ function render() {
   items.forEach(function (i) { var q = Number(i.qty || 1); totJ += Number(i.jpy || 0) * q; totT += twdOf(i) * q; });
   var h = '<header class="wrap"><div class="top"><div><p class="eyebrow">ADMIN・後台管理</p><h1>' + esc(data.title) + '</h1></div><button class="iconbtn" data-act="settings" aria-label="設定">' + icon('gear') + '</button></div>';
   h += '<div class="summary"><div class="stats"><div><small>商品數</small><b>' + items.length + ' 項</b><em>' + stores().length + ' 個購買地點</em></div><div><small>總預算</small><b>¥' + num(totJ) + '</b><em>NT$' + num(totT) + '</em></div></div></div>';
-  h += '<div class="adminbar"><a href="' + esc(appUrl()) + '" target="_blank" rel="noopener">' + icon('eye') + '妹妹的畫面</a><button data-act="copylink">' + icon('link') + '分享 app 網址</button></div>';
+  h += '<div class="adminbar"><a href="' + esc(appUrl()) + '" target="_blank" rel="noopener">' + icon('eye') + '前台畫面</a><button data-act="copylink">' + icon('link') + '分享 app 網址</button></div>';
   h += '<p class="updated">匯率 ' + Rate.label(data) + '<br>每次儲存會自動發布給妹妹</p></header><div class="wrap"><div class="list" style="margin-top:16px">';
   if (!items.length) h += '<div class="empty">還沒有商品，按下方「新增商品」開始</div>';
   items.forEach(function (it, idx) {
@@ -257,7 +293,7 @@ function searchKeyHtml(err, typed) {
     (err ? '<p class="err">' + esc(err) + '</p>' : '') +
     '<form id="searchkey"><div class="field"><label>API Key</label><input name="key" type="password" required autocomplete="off" value="' + esc(typed || cfg.searchKey) + '"></div>' +
     '<button class="primary" type="submit">測試並儲存</button></form>' +
-    '<p class="hint" style="margin-top:12px">存好後請重新產生「讓家人一起編輯」的連結，傳給家人，他們的手機也能自動搜尋。</p>';
+    '<p class="hint" style="margin-top:12px">存好後，家人的後台重新開啟就能自動搜尋，不用另外設定。</p>';
 }
 // 依商品名稱推薦名古屋可能有賣的店（店家表在 admin-stores.js）
 function finderHtml(name) {
@@ -360,7 +396,6 @@ $app.addEventListener('click', function (e) {
     case 'manual': showRest(b.form); break;
     case 'more': b.form.classList.remove('quick'); break;
     case 'searchkey': openSheet(searchKeyHtml()); break;
-    case 'skiplink': cfg.link = location.hash; write(CFG_KEY, cfg); start(); break;
     case 'family': openSheet(shareFormHtml()); break;
     case 'sendlink':
       var link = document.getElementById('editlink');
@@ -368,7 +403,7 @@ $app.addEventListener('click', function (e) {
       else if (navigator.clipboard) navigator.clipboard.writeText(link.value).then(function () { toast('已複製編輯連結'); });
       else link.select();
       break;
-    case 'logout': cfg.token = ''; delete cfg.searchKey; delete cfg.link; write(CFG_KEY, cfg); location.reload(); break;
+    case 'logout': cfg.token = ''; delete cfg.searchKey; write(CFG_KEY, cfg); location.reload(); break;
   }
 });
 // 換地點時，帶出這個地點已存的地址、營業時間
@@ -397,7 +432,7 @@ $app.addEventListener('submit', function (e) {
   if (f.id === 'invite') {
     var go = f.querySelector('[type=submit]'); go.disabled = true; go.textContent = '確認中⋯⋯';
     openLink(fd.get('pass')).then(function (c) {
-      cfg = {owner: c.owner, repo: c.repo, branch: 'main', token: c.token, searchKey: c.searchKey || cfg.searchKey, link: location.hash}; start();
+      cfg = {owner: c.owner, repo: c.repo, branch: 'main', token: c.token}; start();
     }).catch(function (err) { inviteView(err.message); });
     return;
   }
@@ -412,7 +447,8 @@ $app.addEventListener('submit', function (e) {
     var key = fd.get('key').trim(), sv = f.querySelector('[type=submit]');
     sv.disabled = true; sv.textContent = '測試中⋯⋯';
     ProductSearch.search('抹茶', key).then(function () {
-      cfg.searchKey = key; write(CFG_KEY, cfg); closeSheet(); toast('設定好了，新增商品試試看');
+      cfg.searchKey = key; write(CFG_KEY, cfg);
+      return shareSearchKey().then(function () { closeSheet(); toast('設定好了，新增商品試試看'); }, function () { closeSheet(); toast('這台可以用了，但還沒同步給家人，請再存一次'); });
     }, function (err) { openSheet(searchKeyHtml(ProductSearch.explain(err), key)); });
     return;
   }
@@ -446,17 +482,18 @@ $app.addEventListener('submit', function (e) {
 
 function start() {
   if (!cfg.token || !cfg.owner || !cfg.repo) { if (hasLink()) inviteView(); else loginView(); return; }
-  // 已登入的手機點了新的編輯連結：讓它再輸入一次密碼，才拿得到連結裡的自動搜尋設定
-  if (hasLink() && !cfg.searchKey && cfg.link !== location.hash) { inviteView('', true); return; }
   $app.innerHTML = '<div class="wrap"><div class="empty">載入中⋯⋯</div></div>';
-  load().then(function () { write(CFG_KEY, cfg); render(); Rate.refresh(data).then(function (c) { if (c) refreshView(); }); }).catch(function (e) {
+  load().then(function () {
+    // 還沒有鑰匙的手機先等它拿到，免得第一次按「新增商品」看到舊的表單
+    var s = syncSearchKey(); return cfg.searchKey ? null : s;
+  }).then(function () { write(CFG_KEY, cfg); render(); Rate.refresh(data).then(function (c) { if (c) refreshView(); }); }).catch(function (e) {
     var denied = e.status === 401 || e.status === 403 || e.status === 404;
     if (hasLink()) inviteView(denied ? '這條編輯連結已失效，請跟分享的人要新的連結' : '連線失敗，請確認網路後再試一次');
     else loginView(e.status === 401 ? '編輯權限已失效。管理者請貼上新的金鑰，家人請跟管理者要新的編輯連結' : denied ? '找不到專案或金鑰沒有權限，請確認帳號、專案名稱和金鑰權限' : '連線失敗：' + e.message);
   });
 }
 // 頁面已經開著時點了編輯連結，網址只有 # 後面會變，不會重新載入
-window.addEventListener('hashchange', function () { if (hasLink() && (!data || (!cfg.searchKey && cfg.link !== location.hash))) start(); });
+window.addEventListener('hashchange', function () { if (!data && hasLink()) start(); });
 // 回到畫面時抓最新清單，看到其他家人剛改的內容
 document.addEventListener('visibilitychange', function () {
   if (document.hidden || !data || busy) return;

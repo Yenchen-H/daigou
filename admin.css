@@ -2,8 +2,8 @@
 /* ---------- 輸入名稱自動填 ---------- */
 form.easy .rest{display:none}
 form:not(.easy) .manual{display:none}
-form.quick #finder,form.quick #storebox,form:not(.quick) .more{display:none}
-.more{margin:-8px 0 8px}
+form.quick #finder,form.quick #storebox,form:not(.quick) .textbtn.more{display:none}
+.textbtn.more{margin:-8px 0 8px}
 .rest{scroll-margin-top:12px}
 .field.big label{font-size:18px;color:var(--hb-text)}
 .field.big input{font-size:20px;padding:16px}
