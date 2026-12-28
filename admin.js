@@ -110,7 +110,7 @@ function linkKey(pass, salt) {
 function makeLink(pass) {
   var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
   return linkKey(pass, salt).then(function (k) {
-    return crypto.subtle.encrypt({name: 'AES-GCM', iv: iv}, k, new TextEncoder().encode(JSON.stringify({owner: cfg.owner, repo: cfg.repo, token: cfg.token, rk: cfg.rk})));
+    return crypto.subtle.encrypt({name: 'AES-GCM', iv: iv}, k, new TextEncoder().encode(JSON.stringify({owner: cfg.owner, repo: cfg.repo, token: cfg.token, searchKey: cfg.searchKey})));
   }).then(function (ct) {
     var all = new Uint8Array(28 + ct.byteLength);
     all.set(salt); all.set(iv, 16); all.set(new Uint8Array(ct), 28);
@@ -190,12 +190,12 @@ function formHtml(it) {
   var isNew = !it;
   it = it || {name: '', jpy: '', twd: '', qty: 1, store: '', note: '', img: ''};
   return '<h2>' + (isNew ? '新增商品' : '修改商品') + '<button data-act="close" aria-label="關閉">✕</button></h2>' +
-    '<form id="f" data-id="' + (isNew ? '' : esc(it.id)) + '"' + (isNew && cfg.rk ? ' class="easy"' : '') + '>' +
-    (isNew && cfg.rk ? lookupHtml() : '') + '<div class="rest">' +
+    '<form id="f" data-id="' + (isNew ? '' : esc(it.id)) + '"' + (isNew && cfg.searchKey ? ' class="easy"' : '') + '>' +
+    (isNew && cfg.searchKey ? lookupHtml() : '') + '<div class="rest">' +
     '<div class="field"><label>商品圖片</label><div class="imgpick"><div class="prevbox" id="prev" style="background-image:url(\'' + esc(it.img ? imgSrc(it) : '') + '\')">' + (it.img ? '' : '尚無圖片') + '</div>' +
     '<div><label class="btn">' + icon('camera') + '拍照／選圖片<input type="file" accept="image/*" id="imgin" hidden></label> ' + (it.img ? '<button type="button" class="chip" data-act="rmimg">移除</button>' : '') + '<div class="hint" style="margin:6px 0 0">會自動壓縮</div></div></div>' +
     '<input type="hidden" name="newimg" value=""><input type="hidden" name="img" value="' + esc(it.img) + '"></div>' +
-    (isNew && cfg.rk ? '' : '<div class="field"><label>商品名稱 *</label><input name="name" required value="' + esc(it.name) + '" placeholder="例：合利他命 EX Plus 270錠"></div>') +
+    (isNew && cfg.searchKey ? '' : '<div class="field"><label>商品名稱 *</label><input name="name" required value="' + esc(it.name) + '" placeholder="例：合利他命 EX Plus 270錠"></div>') +
     '<div class="row2"><div class="field"><label>日幣價格 ¥</label><input name="jpy" type="number" inputmode="numeric" min="0" value="' + esc(it.jpy) + '"></div>' +
     '<div class="field"><label>台幣價格 NT$</label><input name="twd" type="number" inputmode="numeric" min="0" value="' + esc(it.twd) + '" placeholder="留空自動換算"></div></div>' +
     '<div class="row2"><div class="field"><label>購買數量</label><input name="qty" type="number" inputmode="numeric" min="1" value="' + esc(it.qty || 1) + '"></div>' +
@@ -218,13 +218,13 @@ function lookup(f) {
   var name = f.elements.name.value.trim(), box = document.getElementById('found'), b = f.querySelector('.lookup'), no = ++lookupNo;
   if (!name) { f.elements.name.focus(); toast('請先輸入商品名稱'); return; }
   f.elements.name.blur(); b.disabled = true; found = [];
-  box.innerHTML = '<p class="foundmsg">正在日本樂天找「' + esc(name) + '」⋯⋯</p>';
-  ProductSearch.search(name, cfg.rk).then(function (r) {
+  box.innerHTML = '<p class="foundmsg">正在查日本各家店的「' + esc(name) + '」⋯⋯</p>';
+  ProductSearch.search(name, cfg.searchKey).then(function (r) {
     if (no !== lookupNo) return;
     found = r.items;
-    box.innerHTML = found.length ? '<p class="foundmsg">點一下你要的那個</p><div class="foundgrid">' + found.map(function (x, i) {
-      return '<button type="button" class="fitem" data-act="pickitem" data-i="' + i + '"><img src="' + esc(x.img) + '" alt=""><b>¥' + num(x.jpy) + '</b><span>' + esc(x.name) + '</span></button>';
-    }).join('') + '</div><p class="hint credit">價格是日本樂天的網路售價，店裡可能不同。<br><a href="https://webservice.rakuten.co.jp/" target="_blank" rel="noopener">Supported by Rakuten Developers</a></p>'
+    box.innerHTML = found.length ? '<p class="foundmsg">各家店的價格，點一下你要的</p><div class="foundgrid">' + found.map(function (x, i) {
+      return '<button type="button" class="fitem" data-act="pickitem" data-i="' + i + '"><img src="' + esc(x.img) + '" alt=""><b>¥' + num(x.jpy) + '</b><em>' + esc(x.shop) + '</em><span>' + esc(x.name) + '</span></button>';
+    }).join('') + '</div><p class="hint credit">這是 Google 購物上的網路售價，店裡可能不同。</p>'
       : '<p class="foundmsg">找不到這個商品。可以只打品牌和品名，或照包裝上的日文、英文再試一次。</p>';
   }, function (e) { if (no === lookupNo) box.innerHTML = '<p class="foundmsg err">' + esc(ProductSearch.explain(e)) + '</p>'; })
     .then(function () { b.disabled = false; });
@@ -232,11 +232,13 @@ function lookup(f) {
 function pickItem(f, b) {
   var x = found[b.dataset.i]; if (!x) return;
   f.querySelectorAll('.fitem').forEach(function (n) { n.classList.toggle('on', n === b); });
-  f.elements.jpy.value = x.jpy; f.elements.img.value = x.img; f.elements.newimg.value = '';
+  f.elements.jpy.value = x.jpy; f.elements.img.value = /^data:/.test(x.img) ? '' : x.img; f.elements.newimg.value = '';
+  // 圖片內容直接給的（data:）和自己選的照片一樣，存檔時上傳
+  if (/^data:/.test(x.img)) shrink(x.img, function (d) { if (b.classList.contains('on')) f.elements.newimg.value = d; });
   var pv = document.getElementById('prev'); pv.style.backgroundImage = "url('" + x.img + "')"; pv.textContent = '';
   // 日文品名寫進備註，妹妹可以拿給店員看；改選別的商品時換掉，不動其他備註
-  var rest = f.elements.note.value.split('\n').filter(function (l) { return l.indexOf('日文品名：') !== 0; }).join('\n').trim();
-  f.elements.note.value = '日文品名：' + x.name + (rest ? '\n' + rest : '');
+  var rest = f.elements.note.value.split('\n').filter(function (l) { return !/^(日文品名|價格來源)：/.test(l); }).join('\n').trim();
+  f.elements.note.value = '日文品名：' + x.name + '\n價格來源：' + x.shop + (rest ? '\n' + rest : '');
   var name = f.elements.name.value, s = StoreFinder.suggest(name, data.stores, stores())[0] || StoreFinder.suggest(x.name, data.stores, stores())[0];
   var st = f.elements.store;
   // 自己填過地點就不動；之前自動帶入的可以換成新商品的店
@@ -250,12 +252,10 @@ function showRest(f) {
   f.querySelector('.rest').scrollIntoView({behavior: 'smooth', block: 'start'});
 }
 function searchKeyHtml(err, typed) {
-  var k = typed || cfg.rk || {app: '', access: ''};
-  return '<h2>自動搜尋商品<button data-act="close" aria-label="關閉">✕</button></h2><p class="hint">設定一次後，新增商品只要輸入名稱，就會找出圖片和日幣價格。樂天的這項服務免費。</p>' +
-    '<ol class="steps"><li>打開 <a href="https://webservice.rakuten.co.jp/" target="_blank" rel="noopener">樂天開發者網站</a>，用樂天帳號登入</li><li>建立新的 App，類型選「Web アプリケーション」</li><li>「許可されたWebサイト」填 <b>' + esc(location.hostname) + '</b></li><li>把 Application ID 和 Access Key 貼到下面</li></ol>' +
+  return '<h2>自動搜尋商品<button data-act="close" aria-label="關閉">✕</button></h2><p class="hint">設定一次後，新增商品只要輸入名稱，就會列出日本各家店的圖片和日幣價格讓你選。</p>' +
+    '<ol class="steps"><li>打開 <a href="https://serper.dev/signup" target="_blank" rel="noopener">Serper 註冊頁</a>，用電子信箱註冊（免費，不用信用卡）</li><li>登入後點左邊的「API Keys」，複製那串鑰匙</li><li>貼到下面，按「測試並儲存」</li></ol>' +
     (err ? '<p class="err">' + esc(err) + '</p>' : '') +
-    '<form id="rk"><div class="field"><label>Application ID</label><input name="app" required autocomplete="off" autocapitalize="off" value="' + esc(k.app) + '"></div>' +
-    '<div class="field"><label>Access Key</label><input name="access" type="password" required autocomplete="off" value="' + esc(k.access) + '" placeholder="pk_..."></div>' +
+    '<form id="searchkey"><div class="field"><label>API Key</label><input name="key" type="password" required autocomplete="off" value="' + esc(typed || cfg.searchKey) + '"></div>' +
     '<button class="primary" type="submit">測試並儲存</button></form>' +
     '<p class="hint" style="margin-top:12px">存好後請重新產生「讓家人一起編輯」的連結，傳給家人，他們的手機也能自動搜尋。</p>';
 }
@@ -287,7 +287,7 @@ function settingsHtml() {
     '<label class="toggle"><input type="checkbox" name="autoRate"' + (auto ? ' checked' : '') + '><div>每天自動更新匯率<small>目前 ' + esc(Rate.label(data)) + '</small></div></label>' +
     '<div class="field"><label>固定匯率（關閉自動時，或還沒連網時使用）</label><input name="rate" type="number" step="0.0001" inputmode="decimal" value="' + esc(data.rate) + '"></div>' +
     '<p class="hint">台幣價格留空的商品，會用匯率自動換算。</p><button class="primary" type="submit">儲存並發布</button></form>' +
-    '<div class="menu" style="margin-top:14px"><button data-act="searchkey"><span>' + icon('search') + '</span><div>自動搜尋商品<small>' + (cfg.rk ? '已開啟，輸入名稱就會找圖片和價格' : '尚未設定') + '</small></div></button><button data-act="family"><span>' + icon('link') + '</span><div>讓家人一起編輯<small>產生編輯連結，換手機也能用</small></div></button><button data-act="logout"><span>' + icon('logout') + '</span><div>登出後台<small>從這支手機移除編輯權限</small></div></button></div>';
+    '<div class="menu" style="margin-top:14px"><button data-act="searchkey"><span>' + icon('search') + '</span><div>自動搜尋商品<small>' + (cfg.searchKey ? '已開啟，輸入名稱就會找圖片和價格' : '尚未設定') + '</small></div></button><button data-act="family"><span>' + icon('link') + '</span><div>讓家人一起編輯<small>產生編輯連結，換手機也能用</small></div></button><button data-act="logout"><span>' + icon('logout') + '</span><div>登出後台<small>從這支手機移除編輯權限</small></div></button></div>';
 }
 
 function openSheet(html) { document.getElementById('sheetIn').innerHTML = html; document.getElementById('mask').classList.add('show'); document.getElementById('sheet').classList.add('show'); }
@@ -302,18 +302,19 @@ function toast(msg) {
   t.textContent = msg; t.classList.add('show'); clearTimeout(tt);
   tt = setTimeout(function () { t.classList.remove('show'); }, 2600);
 }
+function shrink(src, cb) {
+  var img = new Image();
+  img.onload = function () {
+    var max = 800, s = Math.min(1, max / Math.max(img.width, img.height));
+    var c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+    var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
+    cb(c.toDataURL('image/jpeg', 0.78));
+  };
+  img.src = src;
+}
 function compress(file, cb) {
   var r = new FileReader();
-  r.onload = function () {
-    var img = new Image();
-    img.onload = function () {
-      var max = 800, s = Math.min(1, max / Math.max(img.width, img.height));
-      var c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-      var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
-      cb(c.toDataURL('image/jpeg', 0.78));
-    };
-    img.src = r.result;
-  };
+  r.onload = function () { shrink(r.result, cb); };
   r.readAsDataURL(file);
 }
 
@@ -367,7 +368,7 @@ $app.addEventListener('click', function (e) {
       else if (navigator.clipboard) navigator.clipboard.writeText(link.value).then(function () { toast('已複製編輯連結'); });
       else link.select();
       break;
-    case 'logout': cfg.token = ''; delete cfg.rk; delete cfg.link; write(CFG_KEY, cfg); location.reload(); break;
+    case 'logout': cfg.token = ''; delete cfg.searchKey; delete cfg.link; write(CFG_KEY, cfg); location.reload(); break;
   }
 });
 // 換地點時，帶出這個地點已存的地址、營業時間
@@ -390,13 +391,13 @@ $app.addEventListener('submit', function (e) {
   e.preventDefault();
   var f = e.target, fd = new FormData(f);
   if (f.id === 'login') {
-    cfg = {owner: fd.get('owner').trim(), repo: fd.get('repo').trim(), branch: 'main', token: fd.get('token').trim(), rk: cfg.rk};
+    cfg = {owner: fd.get('owner').trim(), repo: fd.get('repo').trim(), branch: 'main', token: fd.get('token').trim(), searchKey: cfg.searchKey};
     start(); return;
   }
   if (f.id === 'invite') {
     var go = f.querySelector('[type=submit]'); go.disabled = true; go.textContent = '確認中⋯⋯';
     openLink(fd.get('pass')).then(function (c) {
-      cfg = {owner: c.owner, repo: c.repo, branch: 'main', token: c.token, rk: c.rk || cfg.rk, link: location.hash}; start();
+      cfg = {owner: c.owner, repo: c.repo, branch: 'main', token: c.token, searchKey: c.searchKey || cfg.searchKey, link: location.hash}; start();
     }).catch(function (err) { inviteView(err.message); });
     return;
   }
@@ -407,12 +408,12 @@ $app.addEventListener('submit', function (e) {
     makeLink(pass).then(function (url) { openSheet(shareDoneHtml(url)); }, function () { openSheet(shareFormHtml('產生失敗，請再試一次')); });
     return;
   }
-  if (f.id === 'rk') {
-    var rk = {app: fd.get('app').trim(), access: fd.get('access').trim()}, sv = f.querySelector('[type=submit]');
+  if (f.id === 'searchkey') {
+    var key = fd.get('key').trim(), sv = f.querySelector('[type=submit]');
     sv.disabled = true; sv.textContent = '測試中⋯⋯';
-    ProductSearch.search('抹茶', rk).then(function () {
-      cfg.rk = rk; write(CFG_KEY, cfg); closeSheet(); toast('設定好了，新增商品試試看');
-    }, function (err) { openSheet(searchKeyHtml(ProductSearch.explain(err), rk)); });
+    ProductSearch.search('抹茶', key).then(function () {
+      cfg.searchKey = key; write(CFG_KEY, cfg); closeSheet(); toast('設定好了，新增商品試試看');
+    }, function (err) { openSheet(searchKeyHtml(ProductSearch.explain(err), key)); });
     return;
   }
   if (f.id === 'sf') {
@@ -446,7 +447,7 @@ $app.addEventListener('submit', function (e) {
 function start() {
   if (!cfg.token || !cfg.owner || !cfg.repo) { if (hasLink()) inviteView(); else loginView(); return; }
   // 已登入的手機點了新的編輯連結：讓它再輸入一次密碼，才拿得到連結裡的自動搜尋設定
-  if (hasLink() && !cfg.rk && cfg.link !== location.hash) { inviteView('', true); return; }
+  if (hasLink() && !cfg.searchKey && cfg.link !== location.hash) { inviteView('', true); return; }
   $app.innerHTML = '<div class="wrap"><div class="empty">載入中⋯⋯</div></div>';
   load().then(function () { write(CFG_KEY, cfg); render(); Rate.refresh(data).then(function (c) { if (c) refreshView(); }); }).catch(function (e) {
     var denied = e.status === 401 || e.status === 403 || e.status === 404;
@@ -455,7 +456,7 @@ function start() {
   });
 }
 // 頁面已經開著時點了編輯連結，網址只有 # 後面會變，不會重新載入
-window.addEventListener('hashchange', function () { if (hasLink() && (!data || (!cfg.rk && cfg.link !== location.hash))) start(); });
+window.addEventListener('hashchange', function () { if (hasLink() && (!data || (!cfg.searchKey && cfg.link !== location.hash))) start(); });
 // 回到畫面時抓最新清單，看到其他家人剛改的內容
 document.addEventListener('visibilitychange', function () {
   if (document.hidden || !data || busy) return;

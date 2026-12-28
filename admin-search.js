@@ -1,8 +1,8 @@
-// 後台用：輸入商品名稱，到日本樂天市場找圖片和日幣價格（檔名要有 admin，才不會被離線快取）
+// 後台用：輸入商品名稱，用 Serper 查日本 Google 購物，列出各家店的圖片和日幣價格（檔名要有 admin，才不會被離線快取）
 // 中文先換成日文再搜尋；要加詞就在 WORDS 多加一組 [中文, 日文]
 var ProductSearch = (function () {
 'use strict';
-var API = 'https://openapi.rakuten.co.jp/ichibams/api/IchibaItem/Search/20260701';
+var API = 'https://google.serper.dev/shopping';
 var WORDS = [
   ['合利他命', 'アリナミン'], ['百保能', 'パブロン'], ['俏正美', 'チョコラBB'], ['撒隆巴斯', 'サロンパス'], ['休足時間', '休足時間'], ['蒸氣眼罩', 'めぐりズム アイマスク'],
   ['曼秀雷敦', 'メンソレータム'], ['安耐曬', 'アネッサ'], ['安熱沙', 'アネッサ'], ['蜜妮', 'ビオレ'], ['珂潤', 'キュレル'], ['肌研', '肌ラボ'], ['黛珂', 'コスメデコルテ'], ['肌膚之鑰', 'クレ・ド・ポー ボーテ'],
@@ -33,7 +33,7 @@ function toJapanese(name) {
     s = s.split(w[0]).join(gap + String.fromCharCode(0xE000 + kept.length - 1) + gap);
   });
   s = s.replace(/[\uE000-\uF8FF]/g, function (c) { return kept[c.charCodeAt(0) - 0xE000]; });
-  // 樂天規定每個詞至少兩個半形字，單一英數字會整個搜尋失敗
+  // 單獨一個英數字對搜尋沒有幫助，拿掉
   return s.split(/\s+/).filter(function (t) { return t.length > 1 || /[\u3400-\u9fff]/.test(t); }).join(' ');
 }
 // 找不到時逐步放寬：先拿掉尺寸容量，再只留前兩個詞
@@ -45,54 +45,55 @@ function queries(name) {
   return out;
 }
 
-// 只接受樂天的 https 圖片網址，並改要大一點的圖
-function image(it) {
-  var list = it.mediumImageUrls || it.smallImageUrls || [], u = list[0];
-  u = String((u && u.imageUrl) || u || '').replace(/^http:/, 'https:').replace(/\?.*$/, '');
-  return /^https:\/\/([\w-]+\.)+rakuten\.co\.jp\/[^\s'"()\\<>]+$/.test(u) ? u + '?_ex=500x500' : '';
+// Google 縮圖可能是 https 網址，也可能直接是圖片內容（data:）
+function image(u) {
+  u = String(u || '');
+  return /^https:\/\/[^\s'"()\\<>]+$/.test(u) || /^data:image\/(jpeg|png|webp|gif);base64,[\w+\/=]+$/.test(u) ? u : '';
+}
+// 只收日幣價格，例：「￥5,995」「5,995円」
+function yen(p) {
+  p = String(p || '').normalize('NFKC');
+  var m = /[¥円]|JPY/i.test(p) && p.match(/\d[\d,]*/);
+  return m ? Number(m[0].replace(/,/g, '')) : 0;
 }
 function cleanName(s) {
   var t = String(s || '').replace(/【[^】]*】|\[[^\]]*\]|［[^］]*］|≪[^≫]*≫|《[^》]*》|＼[^／]*／|[★☆◆◇■□●○♪]/g, ' ').replace(/\s+/g, ' ').trim();
   t = t || String(s || '').trim();
   return t.length > 60 ? t.slice(0, 60) + '…' : t;
 }
+// 同一家店的同一個價格只留一個
 function parse(j) {
-  var err = j.errors || (j.error && {errorCode: 0, errorMessage: j.error});
-  if (err) { var e = new Error(err.errorMessage || '搜尋失敗'); e.status = Number(err.errorCode) || (err.errorMessage === 'not_found' ? 404 : 0); throw e; }
-  return (j.Items || j.items || []).map(function (x) { return x.Item || x.item || x; }).map(function (it) {
-    return {name: cleanName(it.itemName), jpy: Number(it.itemPrice) || 0, img: image(it), shop: String(it.shopName || '')};
-  }).filter(function (it) { return it.name && it.jpy && it.img; });
-}
-function url(q, key) {
-  return API + '?format=json&formatVersion=2&imageFlag=1&hits=12&applicationId=' + encodeURIComponent(key.app) + '&accessKey=' + encodeURIComponent(key.access) + '&keyword=' + encodeURIComponent(q);
+  var seen = {};
+  return (j.shopping || []).map(function (it) {
+    return {name: cleanName(it.title), jpy: yen(it.price), img: image(it.imageUrl), shop: String(it.source || '').trim() || '網路商店'};
+  }).filter(function (it) {
+    var k = it.shop + '|' + it.jpy;
+    if (!it.name || !it.jpy || !it.img || seen[k]) return false;
+    return (seen[k] = true);
+  });
 }
 function call(q, key) {
-  return fetch(url(q, key), {cache: 'no-store', referrerPolicy: 'strict-origin-when-cross-origin'}).then(function (r) {
+  return fetch(API, {method: 'POST', cache: 'no-store', headers: {'X-API-KEY': key, 'Content-Type': 'application/json'}, body: JSON.stringify({q: q, gl: 'jp', hl: 'ja'})}).then(function (r) {
     return r.json().catch(function () { return {}; }).then(function (j) {
-      if (r.status === 404) return [];
-      if (!r.ok) { var m = (j.errors && j.errors.errorMessage) || j.error || ''; var e = new Error(m || 'HTTP ' + r.status); e.status = r.status; throw e; }
+      if (!r.ok) { var e = new Error(j.message || 'HTTP ' + r.status); e.status = r.status; throw e; }
       return parse(j);
     });
   });
 }
-function wait(ms) { return new Promise(function (ok) { setTimeout(ok, ms); }); }
-// 回傳 {query, items}；items 最多 6 個
+// 回傳 {query, items}；items 最多 10 個
 function search(name, key) {
   var qs = queries(name);
   function next(i) {
     if (i >= qs.length) return Promise.resolve({query: qs[0] || '', items: []});
-    // 樂天限制每秒約一次
-    return (i ? wait(1200) : Promise.resolve()).then(function () { return call(qs[i], key); }).then(function (list) {
-      return list.length ? {query: qs[i], items: list.slice(0, 6)} : next(i + 1);
-    });
+    return call(qs[i], key).then(function (list) { return list.length ? {query: qs[i], items: list.slice(0, 10)} : next(i + 1); });
   }
   return next(0);
 }
 function explain(e) {
+  if (/credit/i.test(e.message)) return '查詢次數用完了，請管理者到 Serper 網站查看';
   if (e.status === 429) return '查太快了，請等幾秒再按一次';
-  if (/REFERRER/i.test(e.message)) return '樂天不認得這個網站，請管理者確認「許可されたWebサイト」有填 ' + location.hostname;
-  if (e.status === 400 || e.status === 401 || e.status === 403) return '自動搜尋的鑰匙不正確，請管理者到設定重新填寫';
-  return '現在連不上樂天，請等一下再試，或自己填寫';
+  if (e.status === 401 || e.status === 403) return '自動搜尋的鑰匙不正確，請管理者到設定重新填寫';
+  return '現在查不到資料，請等一下再試，或自己填寫';
 }
 return {search: search, explain: explain, queries: queries, parse: parse};
 })();

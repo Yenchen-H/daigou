@@ -202,5 +202,6 @@ form.quick #finder,form.quick #storebox,form:not(.quick) .more{display:none}
 .fitem.on{border-color:var(--hb-accent);background:var(--accent-soft)}
 .fitem img{width:100%;aspect-ratio:1;object-fit:contain;background:#fff;border-radius:8px}
 .fitem b{font-size:20px}
+.fitem em{font-style:normal;font-size:14px;font-weight:700;color:var(--btn-text);overflow-wrap:anywhere}
 .fitem span{font-size:13px;color:var(--muted);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .credit{margin:0 0 14px}
