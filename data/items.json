@@ -1,7 +1,7 @@
 {
   "title": "名古屋日本代購清單",
   "rate": 0.21,
-  "updatedAt": "2026-11-24T03:05:04.512Z",
+  "updatedAt": "2026-12-28T05:38:40.125Z",
   "items": [
     {
       "name": "Nike Mind 001(黑色)  US8",
@@ -52,6 +52,16 @@
       "note": "颜色: RAINCLOUD with CASTLEROCK and WHITE\n尺寸:US8(26cm)\n\n臺灣 NT$4680",
       "img": "data/img/mwu40h3yeb6l-mwu43b20.jpg",
       "id": "mwu40h3yeb6l"
+    },
+    {
+      "name": "合利他命 270錠",
+      "jpy": 6800,
+      "twd": "",
+      "qty": 1,
+      "store": "松本清 中日大樓店",
+      "note": "日文品名：第3類医薬品 アリナミンEXプラスアリナミン アリナミンEXプラス\n價格來源：wowma.jp",
+      "img": "https://encrypted-tbn0.gstatic.com/shopping?q=tbn:ANd9GcTxgeNMJr2UcucjI__CnrGN2civB7xi61TfIaOCFkID_TdUUFhGx0jmtW-XZxM5ZnqstquIWSys9UbWu5IcbZeZHF_FYogsXU1jgt-jCCK9gNv7s1H7iN1V",
+      "id": "my6ujtrszn4v"
     }
   ],
   "stores": {
@@ -79,6 +89,11 @@
       "map": "https://www.google.com/maps/place/New+Balance+Nagoya/@35.1679778,136.9053388,17z/data=!4m6!3m5!1s0x6003710d99088d7d:0x5aaca9831c62db12!8m2!3d35.1679778!4d136.9053388!16s%2Fg%2F11fj0k406l?entry=ttu&g_ep=EgoyMDI2MTExOC4xIKXMDSoASAFQAw%3D%3D",
       "hours": "11:00–19:00",
       "address": "日本〒460-0008 Aichi, Nagoya, Naka Ward, Sakae, 3 Chome−3−21 セントライズ栄"
+    },
+    "松本清 中日大樓店": {
+      "map": "https://www.google.com/maps/search/?api=1&query=%E3%83%9E%E3%83%84%E3%83%A2%E3%83%88%E3%82%AD%E3%83%A8%E3%82%B7%20%E4%B8%AD%E6%97%A5%E3%83%93%E3%83%AB%E5%BA%97",
+      "hours": "10:00–22:30",
+      "address": "名古屋市中區榮4-1-1"
     }
   }
 }
