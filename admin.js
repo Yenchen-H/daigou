@@ -110,7 +110,7 @@ function linkKey(pass, salt) {
 function makeLink(pass) {
   var salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
   return linkKey(pass, salt).then(function (k) {
-    return crypto.subtle.encrypt({name: 'AES-GCM', iv: iv}, k, new TextEncoder().encode(JSON.stringify({owner: cfg.owner, repo: cfg.repo, token: cfg.token})));
+    return crypto.subtle.encrypt({name: 'AES-GCM', iv: iv}, k, new TextEncoder().encode(JSON.stringify({owner: cfg.owner, repo: cfg.repo, token: cfg.token, rk: cfg.rk})));
   }).then(function (ct) {
     var all = new Uint8Array(28 + ct.byteLength);
     all.set(salt); all.set(iv, 16); all.set(new Uint8Array(ct), 28);
@@ -129,11 +129,11 @@ function openLink(pass) {
 }
 
 // ---- 畫面 ----
-function inviteView(err) {
+function inviteView(err, canSkip) {
   $app.innerHTML = '<header class="wrap"><div class="top"><div><p class="eyebrow">ADMIN</p><h1>代購清單後台</h1></div></div></header><div class="wrap"><div class="login">' +
     '<h3>輸入家人密碼</h3><p class="hint" style="margin:0 0 12px">這支手機只需要輸入一次。</p>' + (err ? '<p class="err">' + esc(err) + '</p>' : '') +
     '<form id="invite"><div class="field"><label>家人密碼</label><input name="pass" type="password" autocomplete="current-password" autocapitalize="off" required></div>' +
-    '<button class="primary" type="submit">開始編輯</button></form></div></div><div class="toast" id="toast"></div>';
+    '<button class="primary" type="submit">開始編輯</button></form>' + (canSkip ? '<button class="textbtn" type="button" data-act="skiplink">先不用，直接看清單</button>' : '') + '</div></div><div class="toast" id="toast"></div>';
 }
 function shareFormHtml(err) {
   return '<h2>讓家人一起編輯<button data-act="close" aria-label="關閉">✕</button></h2><p class="hint">設定一組密碼，會產生一條編輯連結。家人點開連結、輸入密碼就能編輯。你自己換手機也用同一條連結。</p>' +
@@ -190,19 +190,74 @@ function formHtml(it) {
   var isNew = !it;
   it = it || {name: '', jpy: '', twd: '', qty: 1, store: '', note: '', img: ''};
   return '<h2>' + (isNew ? '新增商品' : '修改商品') + '<button data-act="close" aria-label="關閉">✕</button></h2>' +
-    '<form id="f" data-id="' + (isNew ? '' : esc(it.id)) + '">' +
+    '<form id="f" data-id="' + (isNew ? '' : esc(it.id)) + '"' + (isNew && cfg.rk ? ' class="easy"' : '') + '>' +
+    (isNew && cfg.rk ? lookupHtml() : '') + '<div class="rest">' +
     '<div class="field"><label>商品圖片</label><div class="imgpick"><div class="prevbox" id="prev" style="background-image:url(\'' + esc(it.img ? imgSrc(it) : '') + '\')">' + (it.img ? '' : '尚無圖片') + '</div>' +
     '<div><label class="btn">' + icon('camera') + '拍照／選圖片<input type="file" accept="image/*" id="imgin" hidden></label> ' + (it.img ? '<button type="button" class="chip" data-act="rmimg">移除</button>' : '') + '<div class="hint" style="margin:6px 0 0">會自動壓縮</div></div></div>' +
     '<input type="hidden" name="newimg" value=""><input type="hidden" name="img" value="' + esc(it.img) + '"></div>' +
-    '<div class="field"><label>商品名稱 *</label><input name="name" required value="' + esc(it.name) + '" placeholder="例：合利他命 EX Plus 270錠"></div>' +
+    (isNew && cfg.rk ? '' : '<div class="field"><label>商品名稱 *</label><input name="name" required value="' + esc(it.name) + '" placeholder="例：合利他命 EX Plus 270錠"></div>') +
     '<div class="row2"><div class="field"><label>日幣價格 ¥</label><input name="jpy" type="number" inputmode="numeric" min="0" value="' + esc(it.jpy) + '"></div>' +
     '<div class="field"><label>台幣價格 NT$</label><input name="twd" type="number" inputmode="numeric" min="0" value="' + esc(it.twd) + '" placeholder="留空自動換算"></div></div>' +
     '<div class="row2"><div class="field"><label>購買數量</label><input name="qty" type="number" inputmode="numeric" min="1" value="' + esc(it.qty || 1) + '"></div>' +
     '<div class="field"><label>購買地點</label><input name="store" list="storelist" value="' + esc(it.store) + '" placeholder="例：唐吉訶德"><datalist id="storelist">' + stores().map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist></div></div>' +
+    '<button class="textbtn more" type="button" data-act="more">換一家店／看地址</button>' +
     '<div id="finder">' + finderHtml(it.name) + '</div>' +
     storeFields(it.store) +
     '<div class="field"><label>備註</label><textarea name="note" placeholder="例：要藍色款、找不到可以買替代品">' + esc(it.note) + '</textarea></div>' +
-    '<button class="primary" type="submit">' + (isNew ? '加入並發布' : '儲存並發布') + '</button></form>';
+    '<button class="primary" type="submit">' + (isNew ? '加入並發布' : '儲存並發布') + '</button></div></form>';
+}
+// ---- 輸入名稱自動填 ----
+// 新增商品時先只問名稱，選了圖片（或按「自己填寫」）才顯示其他欄位，長輩比較好操作
+var found = [], lookupNo = 0;
+function lookupHtml() {
+  return '<div class="field big"><label>想買什麼？</label><input name="name" required autocomplete="off" enterkeyhint="search" placeholder="例：合利他命"></div>' +
+    '<button class="primary lookup" type="button" data-act="lookup">' + icon('search', 2.4) + '幫我找圖片和價格</button>' +
+    '<div id="found" aria-live="polite"></div><button class="textbtn manual" type="button" data-act="manual">自己填寫</button>';
+}
+function lookup(f) {
+  var name = f.elements.name.value.trim(), box = document.getElementById('found'), b = f.querySelector('.lookup'), no = ++lookupNo;
+  if (!name) { f.elements.name.focus(); toast('請先輸入商品名稱'); return; }
+  f.elements.name.blur(); b.disabled = true; found = [];
+  box.innerHTML = '<p class="foundmsg">正在日本樂天找「' + esc(name) + '」⋯⋯</p>';
+  ProductSearch.search(name, cfg.rk).then(function (r) {
+    if (no !== lookupNo) return;
+    found = r.items;
+    box.innerHTML = found.length ? '<p class="foundmsg">點一下你要的那個</p><div class="foundgrid">' + found.map(function (x, i) {
+      return '<button type="button" class="fitem" data-act="pickitem" data-i="' + i + '"><img src="' + esc(x.img) + '" alt=""><b>¥' + num(x.jpy) + '</b><span>' + esc(x.name) + '</span></button>';
+    }).join('') + '</div><p class="hint credit">價格是日本樂天的網路售價，店裡可能不同。<br><a href="https://webservice.rakuten.co.jp/" target="_blank" rel="noopener">Supported by Rakuten Developers</a></p>'
+      : '<p class="foundmsg">找不到這個商品。可以只打品牌和品名，或照包裝上的日文、英文再試一次。</p>';
+  }, function (e) { if (no === lookupNo) box.innerHTML = '<p class="foundmsg err">' + esc(ProductSearch.explain(e)) + '</p>'; })
+    .then(function () { b.disabled = false; });
+}
+function pickItem(f, b) {
+  var x = found[b.dataset.i]; if (!x) return;
+  f.querySelectorAll('.fitem').forEach(function (n) { n.classList.toggle('on', n === b); });
+  f.elements.jpy.value = x.jpy; f.elements.img.value = x.img; f.elements.newimg.value = '';
+  var pv = document.getElementById('prev'); pv.style.backgroundImage = "url('" + x.img + "')"; pv.textContent = '';
+  // 日文品名寫進備註，妹妹可以拿給店員看；改選別的商品時換掉，不動其他備註
+  var rest = f.elements.note.value.split('\n').filter(function (l) { return l.indexOf('日文品名：') !== 0; }).join('\n').trim();
+  f.elements.note.value = '日文品名：' + x.name + (rest ? '\n' + rest : '');
+  var name = f.elements.name.value, s = StoreFinder.suggest(name, data.stores, stores())[0] || StoreFinder.suggest(x.name, data.stores, stores())[0];
+  var st = f.elements.store;
+  // 自己填過地點就不動；之前自動帶入的可以換成新商品的店
+  if (s && (!st.value || st.value === f.dataset.autostore)) { st.value = f.dataset.autostore = s.name; fillStore(f, s); }
+  f.classList.add('quick'); showRest(f);
+  toast('已幫你填好，確認後按「加入並發布」');
+}
+function showRest(f) {
+  f.classList.remove('easy');
+  document.getElementById('finder').innerHTML = finderHtml(f.elements.name.value);
+  f.querySelector('.rest').scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+function searchKeyHtml(err, typed) {
+  var k = typed || cfg.rk || {app: '', access: ''};
+  return '<h2>自動搜尋商品<button data-act="close" aria-label="關閉">✕</button></h2><p class="hint">設定一次後，新增商品只要輸入名稱，就會找出圖片和日幣價格。樂天的這項服務免費。</p>' +
+    '<ol class="steps"><li>打開 <a href="https://webservice.rakuten.co.jp/" target="_blank" rel="noopener">樂天開發者網站</a>，用樂天帳號登入</li><li>建立新的 App，類型選「Web アプリケーション」</li><li>「許可されたWebサイト」填 <b>' + esc(location.hostname) + '</b></li><li>把 Application ID 和 Access Key 貼到下面</li></ol>' +
+    (err ? '<p class="err">' + esc(err) + '</p>' : '') +
+    '<form id="rk"><div class="field"><label>Application ID</label><input name="app" required autocomplete="off" autocapitalize="off" value="' + esc(k.app) + '"></div>' +
+    '<div class="field"><label>Access Key</label><input name="access" type="password" required autocomplete="off" value="' + esc(k.access) + '" placeholder="pk_..."></div>' +
+    '<button class="primary" type="submit">測試並儲存</button></form>' +
+    '<p class="hint" style="margin-top:12px">存好後請重新產生「讓家人一起編輯」的連結，傳給家人，他們的手機也能自動搜尋。</p>';
 }
 // 依商品名稱推薦名古屋可能有賣的店（店家表在 admin-stores.js）
 function finderHtml(name) {
@@ -232,7 +287,7 @@ function settingsHtml() {
     '<label class="toggle"><input type="checkbox" name="autoRate"' + (auto ? ' checked' : '') + '><div>每天自動更新匯率<small>目前 ' + esc(Rate.label(data)) + '</small></div></label>' +
     '<div class="field"><label>固定匯率（關閉自動時，或還沒連網時使用）</label><input name="rate" type="number" step="0.0001" inputmode="decimal" value="' + esc(data.rate) + '"></div>' +
     '<p class="hint">台幣價格留空的商品，會用匯率自動換算。</p><button class="primary" type="submit">儲存並發布</button></form>' +
-    '<div class="menu" style="margin-top:14px"><button data-act="family"><span>' + icon('link') + '</span><div>讓家人一起編輯<small>產生編輯連結，換手機也能用</small></div></button><button data-act="logout"><span>' + icon('logout') + '</span><div>登出後台<small>從這支手機移除編輯權限</small></div></button></div>';
+    '<div class="menu" style="margin-top:14px"><button data-act="searchkey"><span>' + icon('search') + '</span><div>自動搜尋商品<small>' + (cfg.rk ? '已開啟，輸入名稱就會找圖片和價格' : '尚未設定') + '</small></div></button><button data-act="family"><span>' + icon('link') + '</span><div>讓家人一起編輯<small>產生編輯連結，換手機也能用</small></div></button><button data-act="logout"><span>' + icon('logout') + '</span><div>登出後台<small>從這支手機移除編輯權限</small></div></button></div>';
 }
 
 function openSheet(html) { document.getElementById('sheetIn').innerHTML = html; document.getElementById('mask').classList.add('show'); document.getElementById('sheet').classList.add('show'); }
@@ -299,6 +354,12 @@ $app.addEventListener('click', function (e) {
       else if (navigator.clipboard) navigator.clipboard.writeText(u).then(function () { toast('已複製 app 網址，傳給妹妹吧'); });
       else prompt('app 網址', u);
       break;
+    case 'lookup': lookup(b.form); break;
+    case 'pickitem': pickItem(b.form, b); break;
+    case 'manual': showRest(b.form); break;
+    case 'more': b.form.classList.remove('quick'); break;
+    case 'searchkey': openSheet(searchKeyHtml()); break;
+    case 'skiplink': cfg.link = location.hash; write(CFG_KEY, cfg); start(); break;
     case 'family': openSheet(shareFormHtml()); break;
     case 'sendlink':
       var link = document.getElementById('editlink');
@@ -306,7 +367,7 @@ $app.addEventListener('click', function (e) {
       else if (navigator.clipboard) navigator.clipboard.writeText(link.value).then(function () { toast('已複製編輯連結'); });
       else link.select();
       break;
-    case 'logout': cfg.token = ''; write(CFG_KEY, cfg); location.reload(); break;
+    case 'logout': cfg.token = ''; delete cfg.rk; delete cfg.link; write(CFG_KEY, cfg); location.reload(); break;
   }
 });
 // 換地點時，帶出這個地點已存的地址、營業時間
@@ -329,13 +390,13 @@ $app.addEventListener('submit', function (e) {
   e.preventDefault();
   var f = e.target, fd = new FormData(f);
   if (f.id === 'login') {
-    cfg = {owner: fd.get('owner').trim(), repo: fd.get('repo').trim(), branch: 'main', token: fd.get('token').trim()};
+    cfg = {owner: fd.get('owner').trim(), repo: fd.get('repo').trim(), branch: 'main', token: fd.get('token').trim(), rk: cfg.rk};
     start(); return;
   }
   if (f.id === 'invite') {
     var go = f.querySelector('[type=submit]'); go.disabled = true; go.textContent = '確認中⋯⋯';
     openLink(fd.get('pass')).then(function (c) {
-      cfg = {owner: c.owner, repo: c.repo, branch: 'main', token: c.token}; start();
+      cfg = {owner: c.owner, repo: c.repo, branch: 'main', token: c.token, rk: c.rk || cfg.rk, link: location.hash}; start();
     }).catch(function (err) { inviteView(err.message); });
     return;
   }
@@ -346,11 +407,20 @@ $app.addEventListener('submit', function (e) {
     makeLink(pass).then(function (url) { openSheet(shareDoneHtml(url)); }, function () { openSheet(shareFormHtml('產生失敗，請再試一次')); });
     return;
   }
+  if (f.id === 'rk') {
+    var rk = {app: fd.get('app').trim(), access: fd.get('access').trim()}, sv = f.querySelector('[type=submit]');
+    sv.disabled = true; sv.textContent = '測試中⋯⋯';
+    ProductSearch.search('抹茶', rk).then(function () {
+      cfg.rk = rk; write(CFG_KEY, cfg); closeSheet(); toast('設定好了，新增商品試試看');
+    }, function (err) { openSheet(searchKeyHtml(ProductSearch.explain(err), rk)); });
+    return;
+  }
   if (f.id === 'sf') {
     publish('更新設定', function (d) { d.title = fd.get('title').trim() || '日本代購清單'; d.rate = Number(fd.get('rate')) || d.rate; d.autoRate = !!fd.get('autoRate'); });
     closeSheet(); render(); return;
   }
   if (f.id === 'f') {
+    if (f.classList.contains('easy')) { lookup(f); return; }
     var btn = f.querySelector('[type=submit]'); btn.disabled = true; btn.textContent = '儲存中⋯⋯';
     var id = f.dataset.id || uid(), oldImg = f.dataset.id ? find(id).img : '';
     var fields = {name: fd.get('name').trim(), jpy: fd.get('jpy') === '' ? '' : Number(fd.get('jpy')), twd: fd.get('twd') === '' ? '' : Number(fd.get('twd')), qty: Number(fd.get('qty')) || 1, store: fd.get('store').trim(), note: fd.get('note').trim(), img: fd.get('img')};
@@ -375,6 +445,8 @@ $app.addEventListener('submit', function (e) {
 
 function start() {
   if (!cfg.token || !cfg.owner || !cfg.repo) { if (hasLink()) inviteView(); else loginView(); return; }
+  // 已登入的手機點了新的編輯連結：讓它再輸入一次密碼，才拿得到連結裡的自動搜尋設定
+  if (hasLink() && !cfg.rk && cfg.link !== location.hash) { inviteView('', true); return; }
   $app.innerHTML = '<div class="wrap"><div class="empty">載入中⋯⋯</div></div>';
   load().then(function () { write(CFG_KEY, cfg); render(); Rate.refresh(data).then(function (c) { if (c) refreshView(); }); }).catch(function (e) {
     var denied = e.status === 401 || e.status === 403 || e.status === 404;
@@ -383,7 +455,7 @@ function start() {
   });
 }
 // 頁面已經開著時點了編輯連結，網址只有 # 後面會變，不會重新載入
-window.addEventListener('hashchange', function () { if (!data && hasLink()) start(); });
+window.addEventListener('hashchange', function () { if (hasLink() && (!data || (!cfg.rk && cfg.link !== location.hash))) start(); });
 // 回到畫面時抓最新清單，看到其他家人剛改的內容
 document.addEventListener('visibilitychange', function () {
   if (document.hidden || !data || busy) return;

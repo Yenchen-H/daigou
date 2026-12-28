@@ -225,6 +225,11 @@ function sync(manual) {
     if (manual === true) toast('目前沒有網路，先用上次的清單');
   });
 }
+// 樂天的圖片在別的網站，只能用 no-cors 抓（內容讀不到，但可以存起來顯示）
+function save(c, u) {
+  if (!/^https:\/\/([\w-]+\.)+rakuten\.co\.jp\//.test(u)) return c.add(u).catch(function () {});
+  return fetch(u, {mode: 'no-cors'}).then(function (r) { return c.put(u, r); }).catch(function () {});
+}
 // 有網路時把所有商品圖片先存起來，離線才看得到
 function precacheImages() {
   if (!('caches' in window) || !data) return;
@@ -232,7 +237,7 @@ function precacheImages() {
     data.items.forEach(function (it) {
       if (!it.img) return;
       var u = imgUrl(it.img);
-      c.match(u).then(function (hit) { if (!hit) c.add(u).catch(function () {}); });
+      c.match(u).then(function (hit) { if (!hit) save(c, u); });
     });
   });
 }
