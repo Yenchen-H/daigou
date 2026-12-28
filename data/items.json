@@ -1,7 +1,7 @@
 {
   "title": "名古屋日本代購清單",
   "rate": 0.21,
-  "updatedAt": "2026-12-28T06:27:23.036Z",
+  "updatedAt": "2026-12-28T06:31:40.171Z",
   "items": [
     {
       "name": "lelabo Another13 50ml",
@@ -72,6 +72,16 @@
       "note": "日文品名：ロート製薬 メラノCC ディープクリア酵素洗顔 130g\n價格來源：WAmazing",
       "img": "https://encrypted-tbn2.gstatic.com/shopping?q=tbn:ANd9GcT6RYVAu-qIBf_Bsxys22h30MY9OrfybZx-xXXj4ata6zz82naqztj3i7eKtuCUqSHsjwRBlLTbOOUVE0-EAMltzZLB_5591yfS7V_zHSYIKvzWFvrvlgRUqQ",
       "id": "my6wah3u3v3j"
+    },
+    {
+      "name": "イルミネイティングフィニッシュパウダー",
+      "jpy": 880,
+      "twd": "",
+      "qty": 1,
+      "store": "松本清 中日大樓店",
+      "note": "日文品名：Canmake キャンメイク イルミネイティングフィニッシュパウダー Abloom 01\n價格來源：＠cosme shopping",
+      "img": "https://encrypted-tbn3.gstatic.com/shopping?q=tbn:ANd9GcS9d5bZbVW5OyQ9AKulF3Ezy19dtLhhZ5wvG6KE8Gpi_1_laaC72IlBd8D8K8fAj-51-N8eILANuhblgtUEl10xehMB5j2-Ds_pGCrW_4lsvk_9JOzsUV21",
+      "id": "my6wfzic0oz7"
     }
   ],
   "stores": {
