@@ -1,7 +1,7 @@
 {
   "title": "名古屋日本代購清單",
   "rate": 0.21,
-  "updatedAt": "2026-12-28T06:39:00.225Z",
+  "updatedAt": "2026-12-29T04:11:50.268Z",
   "items": [
     {
       "name": "lelabo Another13 50ml",
@@ -92,6 +92,17 @@
       "note": "色號：188、192\n日文品名：CHANEL ル ルージュ デュオ ウルトラ トゥニュ\n價格來源：CHANEL",
       "img": "https://encrypted-tbn2.gstatic.com/shopping?q=tbn:ANd9GcSraBvW4med_KVIcv7MGDc94SM1L0Y7bWF0MQtj1BYq_VNc4GxvzRAlRsN02V5mFusyCS71G9i9nJnhUQeOS1fKLWUI6vvePpieP5ElFoEvp4FEpELV0_sZ",
       "id": "my6wpf26uoxg"
+    },
+    {
+      "name": "B+C フェイシャル バランシング ジェル",
+      "ja": "Aesop 肌膚調理凝露",
+      "jpy": 17050,
+      "twd": "",
+      "qty": 1,
+      "store": "Aesop Nagoya Sakae",
+      "note": "價格來源：イソップ公式",
+      "img": "https://encrypted-tbn2.gstatic.com/shopping?q=tbn:ANd9GcRNNkk6PPN9JH0Ye46PB8pjHSg-lTYM5RNZhe0tCDCI5yDJ6AHypdb844P7yNHuyA_pqZwOPYLGpcDiHbvNqky8WDld2Yz7z1b46wRWkIB4dTM-WcwEMO6eQNfL",
+      "id": "my86w0hlpzsn"
     }
   ],
   "stores": {
