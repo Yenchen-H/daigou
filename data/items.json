@@ -1,7 +1,7 @@
 {
   "title": "名古屋日本代購清單",
   "rate": 0.21,
-  "updatedAt": "2026-12-31T03:01:35.488Z",
+  "updatedAt": "2026-12-31T03:06:39.049Z",
   "items": [
     {
       "name": "lelabo Another13 50ml",
@@ -126,6 +126,17 @@
       "note": "價格來源：キタバドラッグ",
       "img": "https://encrypted-tbn3.gstatic.com/shopping?q=tbn:ANd9GcSIIdh8yBhtRkQaV7e9y9LckxFM_G2KBfprkF7t5MGwgjUJT2Ts52VyK2p4bfdIIU_59uWNCgjKKylrasNgVEjVsXQHLTkxB_qheyfjOzQOO1bIQmlfmD4S6A",
       "id": "myaz9dofxc9c"
+    },
+    {
+      "name": "CHIFURE 保濕護唇膏",
+      "ja": "ちふれ 薬用リップクリーム (2.0g)",
+      "jpy": 500,
+      "twd": "",
+      "qty": 1,
+      "store": "松本清 中日大樓店",
+      "note": "價格來源：EBISU惠比壽日藥直送",
+      "img": "https://encrypted-tbn3.gstatic.com/shopping?q=tbn:ANd9GcTDLoGmPVT6OvLp4owk6j_UTLqX64xC05Xsq6cg3a-fhC_INBmaHyGOFOeexDi_nVvZpETS_6pM_CGO69jGdDJpEcrn9g3dxa37XyGGs5yLMzpeZ2AGYiWP",
+      "id": "myazfvwnqj3v"
     }
   ],
   "stores": {
