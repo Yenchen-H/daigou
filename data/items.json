@@ -1,7 +1,7 @@
 {
   "title": "名古屋日本代購清單",
   "rate": 0.21,
-  "updatedAt": "2027-01-01T15:32:21.220Z",
+  "updatedAt": "2027-01-01T15:36:36.415Z",
   "items": [
     {
       "name": "lelabo Another13 50ml",
@@ -159,6 +159,17 @@
       "note": "價格來源：Amazon公式サイト",
       "img": "https://encrypted-tbn0.gstatic.com/shopping?q=tbn:ANd9GcSIwNLv7zCB87HBcCHDm9-jPwSamQW9ZVNE_fERwAVO6h_nYVljvYq74u2UGA9eQmJFtRo6EiclejW2dROCgcHI1OdzOcyz-Jb3moaqebeFpN72brJ3tIHI",
       "id": "myd5ipukng4e"
+    },
+    {
+      "name": "Chifure 藥用美白霜",
+      "ja": "ちふれ 薬用 美白クリーム TA&NA 20g",
+      "jpy": 2090,
+      "twd": "",
+      "qty": 1,
+      "store": "松本清 中日大樓店",
+      "note": "價格來源：イオンスタイルオンライン",
+      "img": "https://encrypted-tbn0.gstatic.com/shopping?q=tbn:ANd9GcSzC846gwwMurlSeEBYFPzejZlthVu7_3RZ0fU1A2r02B1FHbdwph8jyMiUQTCdbxbcpdvg2uFlQBHuSuJS92Zqxi16iFyGewVkgIV5vTtEQJhDELm4vOUC0g",
+      "id": "myd5o6retdmc"
     }
   ],
   "stores": {
