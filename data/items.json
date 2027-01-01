@@ -1,7 +1,7 @@
 {
   "title": "名古屋日本代購清單",
   "rate": 0.21,
-  "updatedAt": "2026-12-31T08:15:09.828Z",
+  "updatedAt": "2027-01-01T15:32:21.220Z",
   "items": [
     {
       "name": "lelabo Another13 50ml",
@@ -148,6 +148,17 @@
       "note": "6號\n價格來源：DIOR",
       "img": "https://encrypted-tbn2.gstatic.com/shopping?q=tbn:ANd9GcSBNyZGMbPai4QyGz-znpCtCBk2EggKPfj0rMjsNg-oG9xkCBPGKB-wezjN0HULlYHkA0yS-Qnz6TxNlRcLJEFHXYmhQSlZPKZVjSMU1adTyqWKhf1ZINkuso8",
       "id": "mybagmwwlz2u"
+    },
+    {
+      "name": "第一三共胃腸藥Plus",
+      "ja": "第一三共胃腸薬プラス錠剤 180錠",
+      "jpy": 794,
+      "twd": "",
+      "qty": 1,
+      "store": "松本清 中日大樓店",
+      "note": "價格來源：Amazon公式サイト",
+      "img": "https://encrypted-tbn0.gstatic.com/shopping?q=tbn:ANd9GcSIwNLv7zCB87HBcCHDm9-jPwSamQW9ZVNE_fERwAVO6h_nYVljvYq74u2UGA9eQmJFtRo6EiclejW2dROCgcHI1OdzOcyz-Jb3moaqebeFpN72brJ3tIHI",
+      "id": "myd5ipukng4e"
     }
   ],
   "stores": {
